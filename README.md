@@ -8,6 +8,11 @@ SRS-aligned starter scaffold for:
 - Shared TypeScript package (`packages/shared`)
 - Docker Compose stack with PostgreSQL + pgvector and Redis
 
+## Project Docs
+
+- [Code of Conduct](docs/CODE_OF_CONDUCT.md)
+- [Folder Structure](docs/FOLDER_STRUCTURE.md)
+
 ## Folder Structure
 
 ```text
