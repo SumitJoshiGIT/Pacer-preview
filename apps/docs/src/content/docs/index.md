@@ -15,18 +15,10 @@ hero:
       variant: minimal
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components';
-
 ## Start here
 
-<CardGrid stagger>
-  <Card title="Guides" icon="laptop">
-    Local setup, contributor workflow, testing, and code of conduct.
-  </Card>
-  <Card title="Architecture" icon="open-book">
-    Requirements, monorepo map, GitHub webhook design, and project report.
-  </Card>
-  <Card title="Agents" icon="setting">
-    Copy-paste prompts for mentoring and systems architecture work.
-  </Card>
-</CardGrid>
+| Section | What you will find |
+| --- | --- |
+| [Guides](guides/getting-started/) | Local setup, contributor workflow, testing, and code of conduct |
+| [Architecture](architecture/requirements/) | Requirements, monorepo map, GitHub webhook design, project report |
+| [Agents](agents/prompts/) | Copy-paste prompts for mentoring and systems architecture work |
