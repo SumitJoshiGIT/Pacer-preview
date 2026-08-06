@@ -16,7 +16,8 @@
     "test:unit": "vitest -c vitest.config.ts",
     "test:watch": "vitest --watch",
     "lint": "eslint . --ext .ts,.tsx",
-    "ci": "npm run typecheck && npm run build && npm run test"
+    "ci": "npm run typecheck && npm run build && npm run test",
+    "commit": "npx git-cz"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^7.0.0",
