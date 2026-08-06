@@ -19,7 +19,14 @@ export interface DebtHeatmapPoint {
 export interface IngestionJob<TPayload = Record<string, unknown>> {
   source: "github" | "slack" | "discord";
   eventType: string;
+  action: string | null;
   tenantId: string;
+  deliveryId: string;
+  idempotencyKey: string;
+  repositoryId: number | null;
+  repositoryFullName: string | null;
+  installationId: number | null;
+  entityId: string | null;
   payload: TPayload;
   receivedAt: string;
 }

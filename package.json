@@ -11,6 +11,26 @@
     "typecheck": "npm run typecheck --workspace @aetherintel/shared && npm run typecheck --workspace @aetherintel/api && npm run typecheck --workspace @aetherintel/worker && npm run typecheck --workspace @aetherintel/web",
     "dev:web": "npm run dev --workspace @aetherintel/web",
     "dev:api": "npm run dev --workspace @aetherintel/api",
-    "dev:worker": "npm run dev --workspace @aetherintel/worker"
+    "dev:worker": "npm run dev --workspace @aetherintel/worker",
+    "test": "vitest",
+    "test:unit": "vitest -c vitest.config.ts",
+    "test:watch": "vitest --watch",
+    "lint": "eslint . --ext .ts,.tsx",
+    "ci": "npm run typecheck && npm run build && npm run test"
+  },
+  "devDependencies": {
+    "@testing-library/jest-dom": "^7.0.0",
+    "@testing-library/react": "^16.3.2",
+    "c8": "^12.0.0",
+    "commitizen": "^4.3.2",
+    "cz-conventional-changelog": "^3.3.0",
+    "jsdom": "^30.0.1",
+    "supertest": "^7.2.2",
+    "vitest": "^4.1.10"
+  },
+  "config": {
+    "commitizen": {
+      "path": "./node_modules/cz-conventional-changelog"
+    }
   }
 }

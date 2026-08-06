@@ -114,8 +114,8 @@ AetherIntel operates as an autonomous observability layer sitting between develo
 | --- | --- | --- |
 | **Frontend UI** | Next.js (App Router), TypeScript, Tailwind CSS, Shadcn UI | Industry standard for SSR performance, security, and developer ecosystem. |
 | **Data Visualizations** | `React Flow`, `D3.js`, Recharts | High-performance Canvas/SVG rendering for complex knowledge graphs. |
-| **Backend & Workers** | Node.js (TypeScript) or FastAPI, BullMQ (Redis) | High-concurrency event processing for incoming webhooks. |
-| **Primary Database** | PostgreSQL with `pgvector` & `Apache AGE` | Unifies transactional data, vector search, and graph relations in a single DB. |
+| **Backend & Workers** | Node.js (TypeScript), BullMQ on Redis | Single-language stack for API + workers with reliable async processing and retry controls. |
+| **Primary Database** | PostgreSQL with `pgvector` (relational graph tables) | Supports transactional writes, vector search, and graph modeling while keeping atomic graph/vector updates feasible in one DB transaction. |
 | **External APIs** | GitHub OAuth, Slack Bolt API, Stripe Billing SDK | Monetization and native developer platform integrations. |
 
 ---
