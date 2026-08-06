@@ -1,61 +1,81 @@
-# AetherIntel Monorepo Boilerplate
+# AetherIntel
 
-SRS-aligned starter scaffold for:
+Codebase & developer intelligence platform — ownership visibility, technical debt signals, and cited answers from code + chat.
 
-- Next.js dashboard (`apps/web`)
-- Fastify webhook API (`apps/api`)
-- BullMQ ingestion worker (`apps/worker`)
-- Shared TypeScript package (`packages/shared`)
-- Docker Compose stack with PostgreSQL + pgvector and Redis
+## Documentation
 
-## Project Docs
+**Live site:** [https://sumitjoshigit.github.io/Final-Year-Major-Project/](https://sumitjoshigit.github.io/Final-Year-Major-Project/)
 
-- [Code of Conduct](docs/CODE_OF_CONDUCT.md)
-- [Folder Structure](docs/FOLDER_STRUCTURE.md)
+| Section | Contents |
+| --- | --- |
+| [Getting Started](docs/guides/getting-started.md) | Install, Docker infra, run API / worker / web |
+| [Developer Workflow](docs/guides/developer-workflow.md) | Branching, PR checklist, troubleshooting |
+| [Testing Strategy](docs/guides/testing.md) | Vitest layout, TDD cycle, CI expectations |
+| [Software Requirements](docs/architecture/requirements.md) | Product scope, FRs / NFRs, stack |
+| [Repository Structure](docs/architecture/repository-structure.md) | Monorepo map |
+| [GitHub Integration](docs/architecture/github-integration.md) | Webhooks → queue → graph / vector design |
+| [Final Project Report](docs/architecture/final-report.md) | Timeline, ownership, evaluation |
+| [Agent Prompts](docs/agents/prompts.md) | Mentoring / architecture system prompts |
+| [Code of Conduct](docs/guides/code-of-conduct.md) | Contributor norms |
 
-## Folder Structure
+`docs/` at the repo root is a symlink to `apps/docs/src/content/docs` (edit markdown there). The Starlight site lives in `apps/docs`.
+
+```bash
+# run docs locally
+npm run dev --workspace docs
+# → http://localhost:4321/Final-Year-Major-Project/
+```
+
+## Apps
+
+| Path | Role |
+| --- | --- |
+| `apps/web` | Next.js dashboard |
+| `apps/api` | Fastify webhook / HTTP API |
+| `apps/worker` | BullMQ ingestion workers |
+| `apps/docs` | Starlight documentation site |
+| `packages/shared` | Shared TypeScript types & queue helpers |
+| `infra/postgres` | Postgres init SQL (pgvector) |
+
+## Folder structure
 
 ```text
 apps/
   api/
   web/
   worker/
+  docs/          # Starlight site
+docs/            # symlink → apps/docs/src/content/docs
 infra/
   postgres/
 packages/
   shared/
 ```
 
-## Quick Start
-
-1. Install dependencies:
+## Quick start
 
 ```bash
-npm install
+# 1. Install workspace deps
+npm ci
+
+# 2. Start Postgres + Redis
+docker compose up --build
+
+# 3. Run services (separate terminals)
+npm run dev:api
+npm run dev:worker
+npm run dev:web
 ```
 
-2. Run type checks:
+Useful gates:
 
 ```bash
 npm run typecheck
-```
-
-3. Build all apps:
-
-```bash
 npm run build
+npm run test
+npm run ci
 ```
 
-4. Start infra/services with Docker:
+## License / conduct
 
-```bash
-docker compose up --build
-```
-
-## Local Dev Commands
-
-```bash
-npm run dev:web
-npm run dev:api
-npm run dev:worker
-```
+See [Code of Conduct](docs/guides/code-of-conduct.md). Contributions should follow the [Developer Workflow](docs/guides/developer-workflow.md).

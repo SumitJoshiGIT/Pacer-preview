@@ -2,10 +2,11 @@ name: Deploy Docs to GitHub Pages
 
 on:
   push:
-    branches: [main,feature/docs]
+    branches: [main, feature/docs]
     paths:
       - 'apps/docs/**'
       - 'docs'
+      - 'docs/**'
       - '.github/workflows/deploy.yml'
   workflow_dispatch:
 
@@ -30,6 +31,7 @@ jobs:
         with:
           path: apps/docs
           node-version: 22
+          package-manager: npm@latest
 
   deploy:
     needs: build
@@ -37,6 +39,9 @@ jobs:
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
+    permissions:
+      pages: write
+      id-token: write
     steps:
       - name: Deploy to GitHub Pages
         id: deployment
