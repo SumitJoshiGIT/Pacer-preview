@@ -1,53 +1,52 @@
 import { Worker } from "bullmq";
 import { Redis } from "ioredis";
+import { QUEUE_NAMES, type IngestionJob } from "@aetherintel/shared";
 import { processGithubEvent } from "./processors/github.js";
 import { processSlackEvent } from "./processors/slack.js";
+import { PostgresIdempotencyStore } from "./pipeline/idempotency.js";
+import { DeadLetterQueue } from "./pipeline/dead-letter.js";
+import type { WorkerConfig } from "./config.js";
 
-interface IngestionJob {
-  source: "github" | "slack" | "discord";
-  eventType: string;
-  action: string | null;
-  tenantId: string;
-  deliveryId: string;
-  idempotencyKey: string;
-  repositoryId: number | null;
-  repositoryFullName: string | null;
-  installationId: number | null;
-  entityId: string | null;
-  payload: unknown;
-  receivedAt: string;
-}
-
-export function createIngestionWorker(redisUrl: string): Worker {
-  const connection = new Redis(redisUrl, {
+export function createIngestionWorker(config: WorkerConfig): Worker<IngestionJob> {
+  const connection = new Redis(config.redisUrl, {
     maxRetriesPerRequest: null
   });
 
-  return new Worker(
-    "ingestion-events",
+  const idempotency = new PostgresIdempotencyStore();
+  const deadLetter = new DeadLetterQueue(connection);
+
+  const worker = new Worker<IngestionJob>(
+    QUEUE_NAMES.ingestion,
     async (job) => {
-      const data = job.data as IngestionJob;
-      const source = data.source;
+      const data = job.data;
 
-      if (source === "github") {
-        await processGithubEvent({
-          eventType: data.eventType,
-          action: data.action,
-          deliveryId: data.deliveryId,
-          repositoryFullName: data.repositoryFullName,
-          entityId: data.entityId,
-          payload: data.payload
-        });
+      if (await idempotency.hasProcessed(data.deliveryId)) {
+        console.log("[worker] duplicate delivery, skipping", { deliveryId: data.deliveryId });
         return;
       }
 
-      if (source === "slack" || source === "discord") {
-        await processSlackEvent(data.payload);
-        return;
+      if (data.source === "github") {
+        await processGithubEvent(data);
+      } else if (data.source === "slack" || data.source === "discord") {
+        await processSlackEvent(data);
+      } else {
+        throw new Error(`Unsupported job source: ${String(data.source)}`);
       }
 
-      throw new Error(`Unsupported job source: ${String(source)}`);
+      await idempotency.markProcessed(data.deliveryId);
     },
-    { connection }
+    { connection, concurrency: config.concurrency }
   );
+
+  worker.on("failed", (job, error) => {
+    if (!job) return;
+    const attempts = job.opts.attempts ?? 1;
+    if (job.attemptsMade < attempts) return;
+
+    void deadLetter.push(job.data, error).catch((dlqError) => {
+      console.error("[worker] failed to write to dead-letter queue", { deliveryId: job.data?.deliveryId, dlqError });
+    });
+  });
+
+  return worker;
 }

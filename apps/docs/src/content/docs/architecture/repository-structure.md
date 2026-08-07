@@ -68,13 +68,19 @@ Next.js App Router dashboard.
 
 ### `apps/worker`
 
-Consumes queue jobs and runs deterministic processors (GitHub, Slack, embeddings).
+Consumes queue jobs and runs deterministic processors (GitHub, Slack, embeddings). Pipeline stages are typed and wired up, matching `apps/api`'s stub convention: an unimplemented stage throws `NotImplementedError` rather than silently no-op'ing, so a job fails loudly, retries, and lands on the dead-letter queue instead of pretending to succeed.
 
 | Path | Purpose |
 | --- | --- |
 | `src/index.ts` | Entry |
-| `src/worker.ts` | Bootstrap |
-| `src/processors/` | Per-integration processors |
+| `src/config.ts` | Env / runtime config (`REDIS_URL`, concurrency) |
+| `src/worker.ts` | Bootstrap: BullMQ `Worker`, idempotency check, dead-letter wiring |
+| `src/processors/` | Per-integration processors (GitHub, Slack/Discord) |
+| `src/pipeline/idempotency.ts` | `IdempotencyStore` — dedup on `delivery_id` |
+| `src/pipeline/graph-store.ts` | `GraphStore` — commit/tree/node/dependency-edge writer |
+| `src/pipeline/embeddings.ts` | `EmbeddingPipeline` + deterministic `computeEmbeddingId` |
+| `src/pipeline/dead-letter.ts` | `DeadLetterQueue` — BullMQ queue for exhausted retries |
+| `src/pipeline/reconcile.ts` | Graph ↔ vector-store reconciliation check |
 
 ## Packages
 

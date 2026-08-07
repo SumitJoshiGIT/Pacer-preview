@@ -1,11 +1,11 @@
-interface GithubIngestionJob {
-  eventType: string;
-  action: string | null;
-  deliveryId: string;
-  repositoryFullName: string | null;
-  entityId: string | null;
-  payload: unknown;
-}
+import type { IngestionJob } from "@aetherintel/shared";
+import { GraphStore } from "../pipeline/graph-store.js";
+import { EmbeddingPipeline, computeEmbeddingId } from "../pipeline/embeddings.js";
+
+type GithubIngestionJob = IngestionJob;
+
+const graphStore = new GraphStore();
+const embeddings = new EmbeddingPipeline();
 
 function parseRecord(payload: unknown): Record<string, unknown> {
   return payload && typeof payload === "object" ? (payload as Record<string, unknown>) : {};
@@ -25,11 +25,32 @@ async function processPushEvent(job: GithubIngestionJob): Promise<void> {
     after
   });
 
-  // Boilerplate processing outline:
-  // 1) Resolve commit range.
-  // 2) Fetch changed files for the range.
-  // 3) Compute deterministic hashes/metrics and graph delta.
-  // 4) Upsert embedding payload references for changed entities.
+  // TODO: fetch the changed-file diff for (before, after) via the GitHub API client
+  // once repo access tokens are wired up (System Design §16, item 5).
+
+  const { commitTreeId } = await graphStore.upsertCommitTree({
+    repositoryId: job.repositoryFullName ?? "unknown",
+    commitSha: after,
+    parentSha: before === "0000000000000000000000000000000000000000" ? null : before
+  });
+
+  // TODO: replace this placeholder node with one per changed file/symbol once the
+  // diff + hash/metrics computation above is implemented.
+  await graphStore.upsertTreeNodes([
+    {
+      commitTreeId,
+      nodeType: "file",
+      path: ref,
+      nodeHash: after,
+      embeddingId: computeEmbeddingId({
+        repoId: job.repositoryFullName ?? "unknown",
+        commitSha: after,
+        filePath: ref,
+        nodeHash: after,
+        sourceType: "code"
+      })
+    }
+  ]);
 }
 
 async function processPullRequestEvent(job: GithubIngestionJob): Promise<void> {
@@ -45,6 +66,8 @@ async function processPullRequestEvent(job: GithubIngestionJob): Promise<void> {
 
   const headSha = typeof head.sha === "string" ? head.sha : null;
   const baseSha = typeof base.sha === "string" ? base.sha : null;
+  const title = typeof pullRequest.title === "string" ? pullRequest.title : "";
+  const body = typeof pullRequest.body === "string" ? pullRequest.body : "";
 
   console.log("[worker][github] pull_request event accepted", {
     deliveryId: job.deliveryId,
@@ -55,13 +78,30 @@ async function processPullRequestEvent(job: GithubIngestionJob): Promise<void> {
     headSha
   });
 
+  // Per the event matrix in GitHub Integration: recompute the code graph only when
+  // head.sha changes; always embed title/body regardless of action.
   if (job.action === "synchronize" && headSha) {
-    console.log("[worker][github] scheduling PR code-delta processing", {
-      deliveryId: job.deliveryId,
-      pr: job.entityId,
-      headSha
+    await graphStore.upsertCommitTree({
+      repositoryId: job.repositoryFullName ?? "unknown",
+      commitSha: headSha,
+      parentSha: baseSha
     });
   }
+
+  await embeddings.upsert([
+    {
+      embeddingId: computeEmbeddingId({
+        repoId: job.repositoryFullName ?? "unknown",
+        commitSha: headSha ?? "unknown",
+        filePath: `pr/${job.entityId ?? "unknown"}`,
+        nodeHash: job.deliveryId,
+        sourceType: "pr"
+      }),
+      sourceType: "pr",
+      metadata: { repo: job.repositoryFullName, pr: job.entityId, action: job.action },
+      text: `${title}\n\n${body}`
+    }
+  ]);
 }
 
 async function processIssueLikeEvent(job: GithubIngestionJob): Promise<void> {
@@ -72,6 +112,22 @@ async function processIssueLikeEvent(job: GithubIngestionJob): Promise<void> {
     action: job.action,
     entityId: job.entityId
   });
+
+  const sourceType = job.eventType === "issues" ? "issue" : job.eventType.includes("review") ? "review" : "comment";
+
+  await embeddings.upsert([
+    {
+      embeddingId: computeEmbeddingId({
+        repoId: job.repositoryFullName ?? "unknown",
+        commitSha: "n/a",
+        filePath: `${job.eventType}/${job.entityId ?? "unknown"}`,
+        nodeHash: job.deliveryId,
+        sourceType
+      }),
+      sourceType,
+      metadata: { repo: job.repositoryFullName, eventType: job.eventType, action: job.action, entityId: job.entityId }
+    }
+  ]);
 }
 
 export async function processGithubEvent(job: GithubIngestionJob): Promise<void> {
