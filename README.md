@@ -14,6 +14,7 @@ Codebase & developer intelligence platform — ownership visibility, technical d
 | [Software Requirements](docs/architecture/requirements.md) | Product scope, FRs / NFRs, stack |
 | [Repository Structure](docs/architecture/repository-structure.md) | Monorepo map |
 | [GitHub Integration](docs/architecture/github-integration.md) | Webhooks → queue → graph / vector design |
+| [System Design](docs/architecture/system-design.md) | End-to-end architecture, data model, and request flows — reconciles docs against the current boilerplate |
 | [Final Project Report](docs/architecture/final-report.md) | Timeline, ownership, evaluation |
 | [Agent Prompts](docs/agents/prompts.md) | Mentoring / architecture system prompts |
 | [Code of Conduct](docs/guides/code-of-conduct.md) | Contributor norms |
@@ -31,7 +32,7 @@ npm run dev --workspace docs
 | Path | Role |
 | --- | --- |
 | `apps/web` | Next.js dashboard |
-| `apps/api` | Fastify webhook / HTTP API |
+| `apps/api` | NestJS control-plane + webhook API |
 | `apps/worker` | BullMQ ingestion workers |
 | `apps/docs` | Starlight documentation site |
 | `packages/shared` | Shared TypeScript types & queue helpers |

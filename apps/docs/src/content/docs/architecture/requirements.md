@@ -93,7 +93,7 @@ flowchart TB
 | Viz | React Flow, D3, Recharts | Interactive graphs and heatmaps |
 | API + workers | Node.js TypeScript, BullMQ | One language across services |
 | Database | PostgreSQL + pgvector | Relational + vector in one transactional store |
-| Integrations | GitHub App/OAuth, Slack Bolt, Stripe | Native platform + billing |
+| Integrations | GitHub App/OAuth, Slack Bolt, RazorPay | Native platform + billing |
 
 ## Glossary
 

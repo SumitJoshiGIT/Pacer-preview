@@ -28,7 +28,7 @@ flowchart LR
 
 ```text
 apps/
-  api/       # Fastify HTTP API + webhooks
+  api/       # NestJS control-plane API + webhooks
   web/       # Next.js dashboard
   worker/    # BullMQ processors
   docs/      # Starlight documentation site
@@ -43,15 +43,19 @@ packages/
 
 ### `apps/api`
 
-HTTP surface for health, webhooks, and configuration.
+NestJS control-plane API: auth, users, orgs (multi-tenancy), projects, tasks, files, reports, notifications, and Razorpay payments — plus GitHub/Slack webhook ingress and hybrid graph/vector retrieval. Routes, DTOs, and typed method signatures are wired up per [`openapi.yaml`](https://github.com/SumitJoshiGIT/Final-Year-Major-Project/blob/main/apps/api/openapi.yaml); see [System Design](../system-design/) for the full request-flow picture.
 
 | Path | Purpose |
 | --- | --- |
-| `src/index.ts` | Entry point |
-| `src/config.ts` | Env / runtime config |
-| `src/queue.ts` | Queue wiring |
-| `src/routes/` | Health, webhooks, etc. |
-| `src/services/` | Shared request/service logic |
+| `src/main.ts` | Entry point, global prefix `api/v1` |
+| `src/app.module.ts` | Root module, imports every feature module |
+| `src/auth/` | Register/login/refresh/logout, Google/GitHub OAuth, `JwtAuthGuard` |
+| `src/user/`, `src/org/` | User profiles; org (tenant) CRUD + membership/RBAC |
+| `src/project/`, `src/task/` | Projects (own a linked GitHub repository) and their tasks |
+| `src/file/`, `src/report/`, `src/notification/` | Uploads, generated reports, read-only notifications |
+| `src/payment/` | Razorpay orders, signature verification, webhook callback |
+| `src/webhook/`, `src/integrations/github/`, `src/retrieval/` *(planned)* | GitHub/Slack webhook ingress, repo onboarding, graph+vector query — see [System Design §3](../system-design/#step-3--module-map-inside-appsapi) |
+| `src/common/` | Shared DTOs/interfaces (pagination, etc.) |
 
 ### `apps/web`
 

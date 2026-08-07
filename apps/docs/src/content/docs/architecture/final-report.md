@@ -61,7 +61,7 @@ Each role owns spec, implementation, tests, and docs for their modules.
 
 **In scope:** GitHub/GitLab webhooks, Slack/Discord public channels, Postgres + pgvector, Next.js + bot, Docker Compose, GitHub Actions CI.
 
-**Out of scope (initial submission):** custom LLM training, multi-cloud automation, full multi-tenant Stripe (design notes exist in [GitHub Integration](../github-integration/)).
+**Out of scope (initial submission):** custom LLM training, multi-cloud automation, full multi-tenant Razorpay billing (design notes exist in [GitHub Integration](../github-integration/)).
 
 ## Module ownership
 
