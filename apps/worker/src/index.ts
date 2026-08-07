@@ -1,10 +1,10 @@
 import { config } from "dotenv";
+import { loadWorkerConfig } from "./config.js";
 import { createIngestionWorker } from "./worker.js";
 
 config();
 
-const redisUrl = process.env.REDIS_URL ?? "redis://localhost:6379";
-const worker = createIngestionWorker(redisUrl);
+const worker = createIngestionWorker(loadWorkerConfig());
 
 worker.on("ready", () => {
   console.log("[worker] ingestion worker ready");
