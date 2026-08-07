@@ -203,24 +203,25 @@ Roles: **Admin** (configure + retry), **Lead** (inspect + limited reprocess), **
 
 ## Billing gates (startup profile)
 
-Stripe controls entitlements without coupling to GitHub processors.
+Razorpay controls entitlements without coupling to GitHub processors.
 
 Gate before: enabling `live_webhook`, starting index jobs, admin reindex.
 
-Handle at minimum: `checkout.session.completed`, subscription create/update/delete, `invoice.paid`, `invoice.payment_failed`.
+Handle at minimum: `order.paid`, `payment.captured`, `payment.failed`, `subscription.charged`, `subscription.cancelled`.
 
-Suggested endpoints:
+Implemented endpoints (`apps/api/src/payment/`, `POST /payments/razorpay/*` in [`openapi.yaml`](https://github.com/SumitJoshiGIT/Final-Year-Major-Project/blob/main/apps/api/openapi.yaml)):
 
-- `POST /api/billing/checkout-session`
-- `POST /api/billing/webhook`
-- `POST /api/billing/portal-session`
-- `GET /api/billing/summary`
+- `POST /payments/razorpay/orders` — create an order for checkout
+- `POST /payments/razorpay/verify` — verify the payment signature server-side
+- `POST /payments/razorpay/callback` — public webhook; source of truth for subscription/entitlement state
+
+See [System Design §11](../system-design/#step-11--payments--billing-gates) for how gated endpoints read entitlement state.
 
 ## Startup infra profile
 
 | Piece | Choice |
 | --- | --- |
-| API / webhooks | Node.js TypeScript behind a load balancer |
+| API / webhooks | NestJS (Node.js TypeScript) behind a load balancer |
 | Queue | Redis + BullMQ |
 | Workers | 1–3 with per-repo concurrency caps |
 | Database | Managed Postgres + pgvector |

@@ -1,0 +1,31 @@
+import { Module } from '@nestjs/common';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+import { AuthModule } from './auth/auth.module';
+import { HealthModule } from './health/health.module';
+import { UserModule } from './user/user.module';
+import { ProjectModule } from './project/project.module';
+import { TaskModule } from './task/task.module';
+import { FileModule } from './file/file.module';
+import { ReportModule } from './report/report.module';
+import { NotificationModule } from './notification/notification.module';
+import { PaymentModule } from './payment/payment.module';
+import { OrgModule } from './org/org.module';
+
+@Module({
+  imports: [
+    HealthModule,
+    AuthModule,
+    UserModule,
+    ProjectModule,
+    TaskModule,
+    FileModule,
+    ReportModule,
+    NotificationModule,
+    PaymentModule,
+    OrgModule,
+  ],
+  controllers: [AppController],
+  providers: [AppService],
+})
+export class AppModule {}
