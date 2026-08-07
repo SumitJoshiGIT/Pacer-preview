@@ -12,11 +12,12 @@
     "dev:web": "npm run dev --workspace @aetherintel/web",
     "dev:api": "npm run dev --workspace @aetherintel/api",
     "dev:worker": "npm run dev --workspace @aetherintel/worker",
-    "test": "vitest",
+    "test": "vitest run",
     "test:unit": "vitest -c vitest.config.ts",
     "test:watch": "vitest --watch",
+    "test:api": "npm run test --workspace @aetherintel/api",
     "lint": "eslint . --ext .ts,.tsx",
-    "ci": "npm run typecheck && npm run build && npm run test",
+    "ci": "npm run typecheck && npm run build && npm run test && npm run test:api",
     "commit": "npx git-cz"
   },
   "devDependencies": {

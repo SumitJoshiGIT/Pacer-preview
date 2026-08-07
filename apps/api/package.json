@@ -1,5 +1,5 @@
 {
-  "name": "api",
+  "name": "@aetherintel/api",
   "version": "0.0.1",
   "description": "",
   "author": "",
@@ -7,6 +7,8 @@
   "license": "UNLICENSED",
   "scripts": {
     "build": "nest build",
+    "dev": "nest start --watch",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
     "format": "prettier --write \"src/**/*.ts\" \"test/**/*.ts\"",
     "start": "nest start",
     "start:dev": "nest start --watch",
