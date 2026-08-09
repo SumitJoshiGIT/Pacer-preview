@@ -6,11 +6,13 @@ services:
       POSTGRES_USER: postgres
       POSTGRES_PASSWORD: postgres
     ports:
-      # Host-side port only — override via POSTGRES_HOST_PORT in .env if 5432
-      # is already taken on your machine (e.g. a native postgresql.service).
-      # The container always listens on 5432 internally either way; other
-      # services in this file reach it at postgres:5432, never through this
-      # host-published port.
+      # Host-side port only — the container always listens on 5432
+      # internally either way; other services in this file reach it at
+      # postgres:5432, never through this host-published port. Override by
+      # setting POSTGRES_HOST_PORT in a root-level .env (compose reads that
+      # file itself for ${...} substitution here, separately from each
+      # service's own env_file below) if 5432 is already taken on your
+      # machine (e.g. a native postgresql.service).
       - "${POSTGRES_HOST_PORT:-5432}:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
@@ -26,14 +28,13 @@ services:
       context: .
       dockerfile: apps/api/Dockerfile
     env_file:
-      - .env
+      - apps/api/.env
     environment:
-      # Overrides .env's localhost-based defaults (correct for running this
-      # app locally against dockerized infra, per the README quick start) —
-      # inside this network, the infra containers are only reachable by
-      # their service name, not localhost.
+      # Overrides apps/api/.env's localhost-based default (correct for
+      # running this app locally against dockerized infra, per the README
+      # quick start) — inside this network, postgres is only reachable by
+      # its service name, not localhost.
       POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/aetherintel
-      REDIS_URL: redis://redis:6379
     depends_on:
       - redis
       - postgres
@@ -45,9 +46,9 @@ services:
       context: .
       dockerfile: apps/worker/Dockerfile
     env_file:
-      - .env
+      - apps/worker/.env
     environment:
-      POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/aetherintel
+      # Same reasoning as api's POSTGRES_URL override above, for redis.
       REDIS_URL: redis://redis:6379
     depends_on:
       - redis
@@ -58,7 +59,7 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
     env_file:
-      - .env
+      - apps/web/.env
     depends_on:
       - api
     ports:

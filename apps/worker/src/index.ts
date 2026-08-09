@@ -1,14 +1,11 @@
 import { config } from "dotenv";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { loadWorkerConfig } from "./config.js";
 import { createIngestionWorker } from "./worker.js";
 
-// Explicit path, not cwd-based lookup — `pnpm --filter @aetherintel/worker
-// dev` runs with cwd = apps/worker, but the shared .env lives at the repo
-// root. Same issue fixed in apps/api/src/main.ts.
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-config({ path: path.resolve(__dirname, "../../../.env") });
+// dotenv's default lookup (relative to process.cwd()) is enough here since
+// `pnpm --filter @aetherintel/worker dev` and the Dockerfile's `node
+// dist/index.js` both run with cwd = apps/worker, right where .env lives.
+config();
 
 const worker = createIngestionWorker(loadWorkerConfig());
 

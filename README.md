@@ -60,9 +60,12 @@ packages/
 # 1. Install workspace deps
 pnpm install --frozen-lockfile
 
-# 2. Copy env template and fill in real values — docker-compose and every
-#    app read .env (gitignored), not the tracked .env.example
-cp .env.example .env
+# 2. Copy each app's env template and fill in real values — docker-compose
+#    and each app read their own .env (gitignored), not the tracked
+#    .env.example
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env
+cp apps/worker/.env.example apps/worker/.env
 
 # 3. Start Postgres + Redis
 docker compose up --build

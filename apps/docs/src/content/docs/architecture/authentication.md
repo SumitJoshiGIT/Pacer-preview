@@ -142,7 +142,7 @@ Four tables owned by Better Auth in `infra/postgres/init.sql`, deliberately rena
 | --- | --- |
 | `BETTER_AUTH_SECRET` | Signing secret. Generate with `openssl rand -base64 32`. |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_SECRET` | Google OAuth app credentials. Redirect URI is derived from `API_BASE_URL`, not a separate var — see Flow 2 above. |
-| `GITHUB_CLIENT_ID` / `GITHUB_SECRET` | Credentials for a plain **GitHub OAuth App**, used only for this login flow. Deliberately separate from `GITHUB_APP_ID` / `GITHUB_APP_SECRET` in `.env` — those belong to the **GitHub App** used for repository integration ([GitHub Integration](../github-integration/)), an unrelated credential pair issued by a different kind of GitHub application (its client ID has an `Iv23li…` prefix vs. an OAuth App's `Ov23li…`). Mixing the two up is an easy mistake since GitHub Apps can technically also serve OAuth logins — but they're kept as two separate registered apps here so the repository-integration app's permissions and callback stay unrelated to user sign-in. |
+| `GITHUB_CLIENT_ID` / `GITHUB_SECRET` | Credentials for a plain **GitHub OAuth App**, used only for this login flow. Deliberately separate from `GITHUB_APP_ID` / `GITHUB_APP_SECRET` in `apps/api/.env` — those belong to the **GitHub App** used for repository integration ([GitHub Integration](../github-integration/)), an unrelated credential pair issued by a different kind of GitHub application (its client ID has an `Iv23li…` prefix vs. an OAuth App's `Ov23li…`). Mixing the two up is an easy mistake since GitHub Apps can technically also serve OAuth logins — but they're kept as two separate registered apps here so the repository-integration app's permissions and callback stay unrelated to user sign-in. |
 | `API_BASE_URL` | What Better Auth uses to construct its own URLs (callbacks, JWKS) — the single source of truth every callback/webhook URL derives from, so it's the only thing that needs to change between environments. |
 | `WEB_ORIGIN` | Passed to `trustedOrigins` — required for cross-origin cookie/CORS to work from `apps/web`. |
 | `POSTGRES_URL` | `localhost` when running the API locally, `postgres` (the Compose service name) when the API itself runs in a container — see [System Design](../system-design/) and `docker-compose.yml`'s per-service `environment:` override. |
@@ -174,14 +174,14 @@ export const authClient = createAuthClient({
 
 Hard-won during initial setup — worth reading before touching this again:
 
-- **`apps/api` doesn't auto-load `.env`.** `pnpm --filter @aetherintel/api dev` runs with cwd = `apps/api`, but the shared `.env` lives at the repo root. `main.ts` loads it via an explicit `path.resolve(__dirname, '../../../.env')`, not the cwd-guessing `import 'dotenv/config'`.
-- **`localhost` means something different depending on which process is asking.** From your host, `localhost:5432` reaches Postgres via the Docker port publish. From *inside* a container, `localhost` is that container's own loopback — it never reaches Postgres or Redis. `.env` defaults to `localhost` (for running the API locally); `docker-compose.yml` overrides `POSTGRES_URL`/`REDIS_URL` to the `postgres`/`redis` service hostnames specifically for the containerized `api`/`worker` services.
+- **Each app owns its own `.env`, not a shared one.** `apps/api/.env`, `apps/web/.env`, and `apps/worker/.env` each hold only the vars that app's own code reads. `main.ts` and `apps/worker/src/index.ts` load theirs via dotenv's default cwd-relative lookup, which works because `pnpm --filter <pkg> dev` and each Dockerfile's runtime `CMD` both run with cwd set to that app's own directory.
+- **`localhost` means something different depending on which process is asking.** From your host, `localhost:5432` reaches Postgres via the Docker port publish. From *inside* a container, `localhost` is that container's own loopback — it never reaches Postgres or Redis. `apps/api/.env` defaults to `localhost` (for running the API locally); `docker-compose.yml` overrides `POSTGRES_URL`/`REDIS_URL` to the `postgres`/`redis` service hostnames specifically for the containerized `api`/`worker` services.
 - **Docker Compose's env-file parser is stricter than Node's `dotenv`.** Only `#` is a valid comment marker — `//` silently works in `dotenv` but hard-fails `docker compose up`.
-- **`docker-compose.yml`'s `env_file` must point at `.env`, not `.env.example`.** The latter is a tracked template with placeholder values; pointing containers at it means real secrets (like `BETTER_AUTH_SECRET`) never actually reach them.
+- **`docker-compose.yml`'s per-service `env_file` must point at that app's real `.env`, not its `.env.example`.** The latter is a tracked template with placeholder values; pointing containers at it means real secrets (like `BETTER_AUTH_SECRET`) never actually reach them.
 - **OAuth redirect URIs are registered externally.** The redirect URI is derived from `API_BASE_URL`, not configured via its own env var (see Configuration above) — but that derived URI still has to be registered by hand on the GitHub OAuth App / Google Cloud Console side whenever `API_BASE_URL` changes (e.g. moving from local dev to a real deployment).
 
 ## Related docs
 
 - [System Design](../system-design/) — full data model and request flows
 - [GitHub Integration](../github-integration/) — webhook ingestion, separate from user login
-- [Getting Started](../../guides/getting-started/) — local setup including `.env`
+- [Getting Started](../../guides/getting-started/) — local setup including each app's `.env`
