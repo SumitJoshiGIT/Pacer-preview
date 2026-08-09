@@ -1,32 +1,89 @@
-import { Injectable, NotImplementedException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
+import type { Pool } from 'pg';
+import { buildSetClause } from '../database/build-set-clause';
+import { PG_POOL } from '../database/database.module';
+import { paginate } from '../database/paginate';
+import { throwOnPgWriteError } from '../database/pg-errors';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { User } from './interfaces/user.interface';
 
+interface UserRow {
+  id: string;
+  name: string;
+  email: string;
+  created_at: string;
+  updated_at: string;
+}
+
+function mapUserRow(row: UserRow): User {
+  return {
+    id: row.id,
+    name: row.name,
+    email: row.email,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  };
+}
+
 @Injectable()
 export class UserService {
-  findMe(_userId: string): Promise<User> {
-    throw new NotImplementedException();
+  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+
+  findMe(userId: string): Promise<User> {
+    return this.findOne(userId);
   }
 
-  updateMe(_userId: string, _dto: UpdateUserDto): Promise<User> {
-    throw new NotImplementedException();
+  updateMe(userId: string, dto: UpdateUserDto): Promise<User> {
+    return this.update(userId, dto);
   }
 
-  findAll(_query: PaginationQueryDto): Promise<PaginatedResult<User>> {
-    throw new NotImplementedException();
+  findAll(query: PaginationQueryDto): Promise<PaginatedResult<User>> {
+    return paginate<UserRow, User>(this.pool, {
+      selectSql: `SELECT * FROM users`,
+      countSql: `SELECT COUNT(*) FROM users`,
+      values: [],
+      page: query.page,
+      limit: query.limit,
+      mapRow: mapUserRow,
+    });
   }
 
-  findOne(_userId: string): Promise<User> {
-    throw new NotImplementedException();
+  async findOne(userId: string): Promise<User> {
+    const result = await this.pool.query<UserRow>(`SELECT * FROM users WHERE id = $1`, [userId]);
+    if (result.rows.length === 0) {
+      throw new NotFoundException('User not found');
+    }
+    return mapUserRow(result.rows[0]);
   }
 
-  update(_userId: string, _dto: UpdateUserDto): Promise<User> {
-    throw new NotImplementedException();
+  async update(userId: string, dto: UpdateUserDto): Promise<User> {
+    const { setSql, values } = buildSetClause({ name: dto.name, email: dto.email });
+    if (!setSql) {
+      return this.findOne(userId);
+    }
+
+    let result: { rows: UserRow[] };
+    try {
+      result = await this.pool.query<UserRow>(
+        `UPDATE users SET ${setSql}, updated_at = now() WHERE id = $${values.length + 1} RETURNING *`,
+        [...values, userId],
+      );
+    } catch (err) {
+      throwOnPgWriteError(err, { conflict: dto.email ? `Email "${dto.email}" is already in use` : undefined });
+    }
+
+    if (result.rows.length === 0) {
+      throw new NotFoundException('User not found');
+    }
+    return mapUserRow(result.rows[0]);
   }
 
-  remove(_userId: string): Promise<void> {
-    throw new NotImplementedException();
+  async remove(userId: string): Promise<void> {
+    const result = await this.pool.query(`DELETE FROM users WHERE id = $1 RETURNING id`, [userId]);
+    if (result.rowCount === 0) {
+      throw new NotFoundException('User not found');
+    }
   }
 }

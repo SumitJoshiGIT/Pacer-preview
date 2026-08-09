@@ -1,11 +1,11 @@
 ---
 title: Agent Prompts
-description: Copy-paste prompts for mentoring and architecture work on AetherIntel.
+description: Copy-paste prompts for mentoring and architecture work on Aether.
 sidebar:
   order: 1
 ---
 
-Reusable system prompts for AI assistants while building AetherIntel. Paste into your agent’s system/instructions field, then ask concrete project questions.
+Reusable system prompts for AI assistants while building Aether. Paste into your agent’s system/instructions field, then ask concrete project questions.
 
 ## When to use which
 
@@ -48,6 +48,6 @@ WHEN RESPONDING TO PROJECT OR CODE REQUESTS:
 
 ## Tips
 
-- Attach the relevant AetherIntel doc (for example [GitHub Integration](../../architecture/github-integration/)) when asking for implementation details
+- Attach the relevant Aether doc (for example [GitHub Integration](../../architecture/github-integration/)) when asking for implementation details
 - Ask for diffs against existing files instead of greenfield rewrites when code already exists
 - Prefer “show the queue contract / schema first” before large code dumps

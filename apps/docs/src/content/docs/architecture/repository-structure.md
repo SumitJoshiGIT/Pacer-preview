@@ -5,7 +5,7 @@ sidebar:
   order: 2
 ---
 
-AetherIntel is a npm workspaces monorepo. Change application code under `apps/` and `packages/`; treat build outputs as disposable.
+Aether is a pnpm workspaces monorepo. Change application code under `apps/` and `packages/`; treat build outputs as disposable.
 
 ## Layout
 
@@ -97,7 +97,7 @@ Shared TypeScript used by API and worker (and optionally web).
 Build shared first when types change:
 
 ```bash
-npm run build --workspace @aetherintel/shared
+pnpm --filter @aetherintel/shared build
 ```
 
 ## Infra and docs
@@ -115,6 +115,7 @@ npm run build --workspace @aetherintel/shared
 | `docker-compose.yml` | Local Postgres + Redis (and related) |
 | `openapi.yaml` | API contract |
 | `package.json` | Workspace scripts (`dev:*`, `test`, `ci`) |
+| `pnpm-workspace.yaml` | Workspace package globs + build-script allowlist |
 | `tsconfig.base.json` | Shared TS config |
 
 ## Do not commit / edit

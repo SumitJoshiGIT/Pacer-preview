@@ -9,8 +9,8 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
-import type { Request } from 'express';
-import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { JwtAuthGuard, requireUserId } from '../auth/guards/jwt-auth.guard';
+import type { AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserService } from './user.service';
@@ -21,18 +21,13 @@ export class UserController {
   constructor(private readonly userService: UserService) {}
 
   @Get('me')
-  getMe(@Req() req: Request) {
-    return this.userService.findMe(
-      (req as unknown as { userId: string }).userId,
-    );
+  getMe(@Req() req: AuthenticatedRequest) {
+    return this.userService.findMe(requireUserId(req));
   }
 
   @Patch('me')
-  updateMe(@Req() req: Request, @Body() dto: UpdateUserDto) {
-    return this.userService.updateMe(
-      (req as unknown as { userId: string }).userId,
-      dto,
-    );
+  updateMe(@Req() req: AuthenticatedRequest, @Body() dto: UpdateUserDto) {
+    return this.userService.updateMe(requireUserId(req), dto);
   }
 
   @Get()

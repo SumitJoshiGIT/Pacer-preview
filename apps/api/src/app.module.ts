@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
-import { AuthModule } from './auth/auth.module';
+import { DatabaseModule } from './database/database.module';
 import { HealthModule } from './health/health.module';
 import { UserModule } from './user/user.module';
 import { ProjectModule } from './project/project.module';
@@ -11,11 +11,13 @@ import { ReportModule } from './report/report.module';
 import { NotificationModule } from './notification/notification.module';
 import { PaymentModule } from './payment/payment.module';
 import { OrgModule } from './org/org.module';
+import { GithubModule } from './github/github.module';
+import { NestModule } from '@nestjs/common';
 
 @Module({
   imports: [
+    DatabaseModule,
     HealthModule,
-    AuthModule,
     UserModule,
     ProjectModule,
     TaskModule,
@@ -24,8 +26,15 @@ import { OrgModule } from './org/org.module';
     NotificationModule,
     PaymentModule,
     OrgModule,
+    GithubModule,
   ],
   controllers: [AppController],
   providers: [AppService],
 })
-export class AppModule {}
+export class AppModule {};
+
+//implements NestModule {
+  // configure(consumer: MiddlewareConsumer) {
+  //   consumer.apply(LoggerMiddleware).forRoutes('*');
+  // }
+//}
