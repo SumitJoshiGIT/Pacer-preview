@@ -1,6 +1,6 @@
 ---
-title: AetherIntel Documentation
-description: Technical specs, architecture, and development guides for AetherIntel.
+title: Aether Documentation
+description: Technical specs, architecture, and development guides for Aether.
 template: splash
 hero:
   tagline: Codebase intelligence for ownership, debt, and developer answers

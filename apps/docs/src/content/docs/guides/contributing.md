@@ -1,4 +1,9 @@
-CONTRIBUTING GUIDE — AetherIntel
+---
+title: Contributing
+description: TDD workflow and team contribution process for Aether.
+sidebar:
+  order: 4
+---
 
 This document describes the recommended Test-Driven Development (TDD) workflow and team contribution process.
 
@@ -22,7 +27,7 @@ This document describes the recommended Test-Driven Development (TDD) workflow a
 - Open a PR against main with a descriptive title and summary.
 - PR must:
   - include unit tests for new behavior
-  - run `npm run typecheck` and `npm run test` locally
+  - run `pnpm run typecheck` and `pnpm run test` locally
   - include screenshots or logs if UI or infra changes
 - Request review from 1-2 peers.
 - Address review comments and re-request review.
@@ -53,7 +58,7 @@ This document describes the recommended Test-Driven Development (TDD) workflow a
 
 8. Onboarding
 
-- New contributors should run: `npm install` then `npm run dev:api` / `npm run dev:worker` / `npm run dev:web` locally and follow the README.
+- New contributors should run: `pnpm install` then `pnpm run dev:api` / `pnpm run dev:worker` / `pnpm run dev:web` locally and follow the README.
 
 9. Respect & Code of Conduct
 

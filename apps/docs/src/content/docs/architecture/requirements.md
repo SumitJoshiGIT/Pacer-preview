@@ -1,11 +1,11 @@
 ---
 title: Software Requirements
-description: Product scope, functional requirements, NFRs, and stack for AetherIntel.
+description: Product scope, functional requirements, NFRs, and stack for Aether.
 sidebar:
   order: 1
 ---
 
-AetherIntel is a Codebase & Developer Intelligence platform. It connects GitHub (and later GitLab), Slack/Discord, and a hybrid graph + vector store so teams can see ownership risk, technical debt hotspots, and answer codebase questions with citations.
+Aether is a Codebase & Developer Intelligence platform. It connects GitHub (and later GitLab), Slack/Discord, and a hybrid graph + vector store so teams can see ownership risk, technical debt hotspots, and answer codebase questions with citations.
 
 ## Platform shape
 
@@ -16,7 +16,7 @@ flowchart TB
     CHAT[Slack / Discord]
   end
 
-  subgraph platform [AetherIntel]
+  subgraph platform [Aether]
     ING[Ingestion API + Workers]
     STORE[(Postgres + pgvector)]
     API[Retrieval APIs]

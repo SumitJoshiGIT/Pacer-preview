@@ -1,6 +1,6 @@
 ---
 title: Testing Strategy
-description: TDD workflow, test layout, tooling, and CI expectations for AetherIntel.
+description: TDD workflow, test layout, tooling, and CI expectations for Aether.
 sidebar:
   order: 2
 ---
@@ -26,9 +26,9 @@ Write tests that catch real regressions fast. Prefer deterministic unit tests cl
 Root scripts:
 
 ```bash
-npm run test
-npm run test:watch
-npm run test:unit
+pnpm run test
+pnpm run test:watch
+pnpm run test:unit
 ```
 
 ## Where tests live
@@ -43,7 +43,7 @@ apps/web/src/**/*.test.tsx       # UI components
 ## TDD cycle
 
 1. Add a failing test next to the code under change
-2. Run `npm run test:watch` and confirm the failure
+2. Run `pnpm run test:watch` and confirm the failure
 3. Implement the minimal fix
 4. Refactor once green
 5. Keep external services mocked (GitHub, Slack, embedding APIs)
@@ -62,10 +62,10 @@ apps/web/src/**/*.test.tsx       # UI components
 CI should fail the PR when any of these fail:
 
 ```bash
-npm ci
-npm run typecheck
-npm run build
-npm run test -- --coverage
+pnpm install --frozen-lockfile
+pnpm run typecheck
+pnpm run build
+pnpm run test -- --coverage
 ```
 
 Keep heavy “live GitHub” integration tests behind an explicit flag or a separate workflow job.

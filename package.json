@@ -2,23 +2,20 @@
   "name": "aetherintel",
   "version": "0.1.0",
   "private": true,
-  "workspaces": [
-    "apps/*",
-    "packages/*"
-  ],
+  "packageManager": "pnpm@11.20.0",
   "scripts": {
-    "build": "npm run build --workspace @aetherintel/shared && npm run build --workspace @aetherintel/api && npm run build --workspace @aetherintel/worker && npm run build --workspace @aetherintel/web",
-    "typecheck": "npm run typecheck --workspace @aetherintel/shared && npm run typecheck --workspace @aetherintel/api && npm run typecheck --workspace @aetherintel/worker && npm run typecheck --workspace @aetherintel/web",
-    "dev:web": "npm run dev --workspace @aetherintel/web",
-    "dev:api": "npm run dev --workspace @aetherintel/api",
-    "dev:worker": "npm run dev --workspace @aetherintel/worker",
+    "build": "pnpm --filter @aetherintel/shared build && pnpm --filter @aetherintel/api build && pnpm --filter @aetherintel/worker build && pnpm --filter @aetherintel/web build",
+    "typecheck": "pnpm --filter @aetherintel/shared typecheck && pnpm --filter @aetherintel/api typecheck && pnpm --filter @aetherintel/worker typecheck && pnpm --filter @aetherintel/web typecheck",
+    "dev:web": "pnpm --filter @aetherintel/web dev",
+    "dev:api": "pnpm --filter @aetherintel/api dev",
+    "dev:worker": "pnpm --filter @aetherintel/worker dev",
     "test": "vitest run",
     "test:unit": "vitest -c vitest.config.ts",
     "test:watch": "vitest --watch",
-    "test:api": "npm run test --workspace @aetherintel/api",
+    "test:api": "pnpm --filter @aetherintel/api test",
     "lint": "eslint . --ext .ts,.tsx",
-    "ci": "npm run typecheck && npm run build && npm run test && npm run test:api",
-    "commit": "npx git-cz"
+    "ci": "pnpm run typecheck && pnpm run build && pnpm run test && pnpm run test:api",
+    "commit": "pnpm exec git-cz"
   },
   "devDependencies": {
     "@testing-library/jest-dom": "^7.0.0",

@@ -1,11 +1,11 @@
 ---
 title: System Design
-description: End-to-end system design for AetherIntel — context, containers, data model, and request flows, reconciled against the current boilerplate.
+description: End-to-end system design for Aether — context, containers, data model, and request flows, reconciled against the current boilerplate.
 sidebar:
   order: 5
 ---
 
-This document walks the AetherIntel platform end to end: who uses it, how the containers fit together, what the data model looks like, and how a request or webhook actually flows through the system. It's written against two sources of truth — the product docs ([Software Requirements](../requirements/), [GitHub Integration](../github-integration/), [Repository Structure](../repository-structure/), [Final Project Report](../final-report/)) and the actual code in `apps/api` (see [`apps/api/STRUCTURE.md`](https://github.com/SumitJoshiGIT/Final-Year-Major-Project/blob/main/apps/api/STRUCTURE.md)) — which used to disagree in a few places. **Step 0** records what was decided so the rest of the document, and the rest of the docs set, can build on one consistent picture instead of hedging.
+This document walks the Aether platform end to end: who uses it, how the containers fit together, what the data model looks like, and how a request or webhook actually flows through the system. It's written against two sources of truth — the product docs ([Software Requirements](../requirements/), [GitHub Integration](../github-integration/), [Repository Structure](../repository-structure/), [Final Project Report](../final-report/)) and the actual code in `apps/api` (see [`apps/api/STRUCTURE.md`](https://github.com/SumitJoshiGIT/Final-Year-Major-Project/blob/main/apps/api/STRUCTURE.md)) — which used to disagree in a few places. **Step 0** records what was decided so the rest of the document, and the rest of the docs set, can build on one consistent picture instead of hedging.
 
 ## Step 0 — Platform decisions
 
@@ -37,7 +37,7 @@ flowchart TB
     PAY[Razorpay]
   end
 
-  subgraph SYS [AetherIntel]
+  subgraph SYS [Aether]
     WEB[Next.js Dashboard]
     API[Control-plane + Webhook API]
     WRK[Ingestion Workers]
@@ -68,7 +68,7 @@ flowchart TB
     BOT[Slack/Discord Bot]
   end
 
-  subgraph platform [AetherIntel platform]
+  subgraph platform [Aether platform]
     API[apps/api — NestJS<br/>control plane + webhook ingress + retrieval]
     Q[(Redis + BullMQ<br/>ingestion-events queue)]
     WRK[apps/worker — BullMQ processors]
@@ -530,6 +530,35 @@ Concrete, in the order the [final-report.md 12-week plan](../final-report/#12-we
 6. **RLS policies** — add alongside the DB wiring in step 1, not after; retrofitting RLS onto a populated table is riskier than starting with it.
 7. **Object storage** — add a service (S3-compatible) and wire `files`, `reports`, and `payload_ref` to it instead of leaving `object_key` fields unpopulated.
 8. **`/orgs/*` in `openapi.yaml`** — the routes exist in code (`src/org/`) but aren't in the contract; add them so the spec stays the source of truth per `STRUCTURE.md`'s own convention.
+
+## Step 17 — Future architecture directions (not yet designed)
+
+Ideas captured for later consideration — explicitly **not** part of the current build
+order (Step 16), not designed, not scheduled. Recorded here so they aren't lost, and
+so nothing built in the meantime accidentally forecloses them.
+
+### Bring-your-own-database (BYOD)
+
+Let a client keep their actual data (code graph, embeddings, whatever Aether
+currently stores in the hosted Postgres/pgvector instance) in a database *they*
+control, instead of Aether's multi-tenant store. Sketch of the shape, as
+discussed: the client installs a separate companion application — not `apps/web`,
+a distinct client-side/on-prem application — on their own infrastructure. That
+companion talks to the client's own database directly; Aether's hosted platform
+becomes more of an orchestration/control-plane layer talking to the companion app,
+rather than the thing holding the client's data itself.
+
+Motivation, as far as it's been discussed: data sovereignty/privacy for clients
+unwilling to have their codebase's derived data (embeddings, graph structure) sit in
+a shared multi-tenant store, without giving up the hosted product experience
+entirely.
+
+Explicitly unresolved / not decided: what the companion app's protocol to the
+control plane looks like, how ingestion/webhook processing splits between hosted and
+client-side, auth model for the companion app, how this interacts with the
+multi-tenant `orgs`/RBAC model in Step 4 and Step 7, licensing/deployment story for
+the companion app itself. None of this should be inferred or designed from this
+paragraph alone — treat it as a flag that the idea exists, not a spec.
 
 ## Related docs
 

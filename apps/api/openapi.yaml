@@ -2,7 +2,15 @@ openapi: 3.0.3
 info:
   title: Final Year Major Project API
   version: 1.0.0
-  description: OpenAPI specification for the application API with password login, Google OAuth, GitHub OAuth, and JWT-protected routes.
+  description: >
+    OpenAPI specification for the application API. Authentication (password
+    login, Google OAuth, GitHub OAuth, session/JWT issuance) is owned
+    entirely by Better Auth, mounted at /api/v1/auth/* — outside this spec's
+    documented paths but under the same /api/v1 prefix as everything else —
+    see apps/api/src/auth/better-auth.instance.ts and
+    https://www.better-auth.com/docs for that surface's actual contract.
+    Every other route below is JWT-protected via bearerAuth, verified
+    against Better Auth's JWKS endpoint (/api/v1/auth/jwks).
 servers:
   - url: /api/v1
     description: Primary API server
@@ -10,7 +18,10 @@ tags:
   - name: Health
   - name: Auth
   - name: Users
+  - name: Organizations
   - name: Projects
+  - name: Project Members
+  - name: GitHub
   - name: Tasks
   - name: Files
   - name: Reports
@@ -31,155 +42,6 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/HealthResponse'
-
-  /auth/register:
-    post:
-      tags: [Auth]
-      summary: Register a new account
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RegisterRequest'
-      responses:
-        '201':
-          description: Account created
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthResponse'
-
-  /auth/login:
-    post:
-      tags: [Auth]
-      summary: Log in with email and password
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/LoginRequest'
-      responses:
-        '200':
-          description: Authentication successful
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthResponse'
-
-  /auth/refresh:
-    post:
-      tags: [Auth]
-      summary: Refresh access token
-      security: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/RefreshTokenRequest'
-      responses:
-        '200':
-          description: Token refreshed
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthResponse'
-
-  /auth/logout:
-    post:
-      tags: [Auth]
-      summary: Log out current user
-      responses:
-        '204':
-          description: Logged out
-
-  /auth/google:
-    get:
-      tags: [Auth]
-      summary: Start Google OAuth sign-in
-      security: []
-      responses:
-        '302':
-          description: Redirect to Google consent screen
-          headers:
-            Location:
-              schema:
-                type: string
-
-  /auth/google/callback:
-    get:
-      tags: [Auth]
-      summary: Handle Google OAuth callback
-      security: []
-      parameters:
-        - name: code
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: state
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: error
-          in: query
-          required: false
-          schema:
-            type: string
-      responses:
-        '200':
-          description: Google authentication successful
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthResponse'
-
-  /auth/github:
-    get:
-      tags: [Auth]
-      summary: Start GitHub OAuth sign-in
-      security: []
-      responses:
-        '302':
-          description: Redirect to GitHub authorization screen
-          headers:
-            Location:
-              schema:
-                type: string
-
-  /auth/github/callback:
-    get:
-      tags: [Auth]
-      summary: Handle GitHub OAuth callback
-      security: []
-      parameters:
-        - name: code
-          in: query
-          required: true
-          schema:
-            type: string
-        - name: state
-          in: query
-          required: false
-          schema:
-            type: string
-        - name: error
-          in: query
-          required: false
-          schema:
-            type: string
-      responses:
-        '200':
-          description: GitHub authentication successful
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/AuthResponse'
 
   /payments/razorpay/orders:
     post:
@@ -319,8 +181,136 @@ paths:
       parameters:
         - $ref: '#/components/parameters/UserId'
       responses:
-        '204':
+        '200':
           description: User deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
+
+  /orgs:
+    get:
+      tags: [Organizations]
+      summary: List organizations
+      description: Returns every organization in the system — not scoped to the caller's own memberships.
+      parameters:
+        - $ref: '#/components/parameters/Page'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Organization list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedOrgs'
+    post:
+      tags: [Organizations]
+      summary: Create an organization
+      description: If slug is omitted it's derived from name.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgCreateRequest'
+      responses:
+        '201':
+          description: Organization created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Org'
+
+  /orgs/{orgId}:
+    get:
+      tags: [Organizations]
+      summary: Get an organization by ID
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      responses:
+        '200':
+          description: Organization found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Org'
+    patch:
+      tags: [Organizations]
+      summary: Update an organization by ID
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgUpdateRequest'
+      responses:
+        '200':
+          description: Organization updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Org'
+    delete:
+      tags: [Organizations]
+      summary: Delete an organization by ID
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      responses:
+        '200':
+          description: Organization deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
+
+  /orgs/{orgId}/members:
+    get:
+      tags: [Organizations]
+      summary: List organization members
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      responses:
+        '200':
+          description: Organization member list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMemberList'
+    post:
+      tags: [Organizations]
+      summary: Add an organization member
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgMemberCreateRequest'
+      responses:
+        '201':
+          description: Organization member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrgMember'
+
+  /orgs/{orgId}/members/{userId}:
+    delete:
+      tags: [Organizations]
+      summary: Remove an organization member
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Organization member removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
 
   /projects:
     get:
@@ -329,6 +319,12 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
+        - name: orgId
+          in: query
+          required: false
+          description: Filter to projects belonging to this organization.
+          schema:
+            type: string
       responses:
         '200':
           description: Project list
@@ -369,6 +365,7 @@ paths:
     patch:
       tags: [Projects]
       summary: Update a project by ID
+      description: orgId cannot be changed after creation — it is not accepted here.
       parameters:
         - $ref: '#/components/parameters/ProjectId'
       requestBody:
@@ -390,8 +387,197 @@ paths:
       parameters:
         - $ref: '#/components/parameters/ProjectId'
       responses:
-        '204':
+        '200':
           description: Project deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
+
+  /projects/{projectId}/members:
+    get:
+      tags: [Project Members]
+      summary: List a project's team members
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Project member list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMemberList'
+    post:
+      tags: [Project Members]
+      summary: Add a project team member
+      description: userId must already be a member of the project's organization.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectMemberCreateRequest'
+      responses:
+        '201':
+          description: Project member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMember'
+
+  /projects/{projectId}/members/{userId}:
+    patch:
+      tags: [Project Members]
+      summary: Change a project team member's role
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectMemberUpdateRequest'
+      responses:
+        '200':
+          description: Project member updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectMember'
+    delete:
+      tags: [Project Members]
+      summary: Remove a project team member
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Project member removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
+
+  /projects/{projectId}/github/install-url:
+    get:
+      tags: [GitHub]
+      summary: Get a GitHub App install URL for this project
+      description: >
+        Returns a one-time install link (github.com/apps/<slug>/installations/new?state=...).
+        The state token maps back to this project server-side (in-memory,
+        15-minute TTL) so the post-install setup callback — GET /github/setup,
+        called directly by GitHub's redirect, not part of this documented
+        /api/v1 surface — can associate the resulting installation with the
+        project's organization.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Install URL
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url:
+                    type: string
+
+  /projects/{projectId}/github/candidates:
+    get:
+      tags: [GitHub]
+      summary: List repositories available to attach to this project
+      description: >
+        Repos visible to any GitHub App installation on this project's
+        organization, minus repos already attached to any project (a repo
+        can only ever be attached once — see Repository.githubRepoId
+        uniqueness). Sourced entirely from cached installation/
+        installation_repositories webhook payloads, not a live GitHub API call.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Candidate repository list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/GithubRepoCandidate'
+
+  /projects/{projectId}/github/events:
+    get:
+      tags: [GitHub]
+      summary: List recent webhook events received for this project's repository
+      description: Returns [] if the project has no repository attached yet. Not paginated — capped by the limit query param.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 20
+      responses:
+        '200':
+          description: Recent ingestion events
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/IngestionEventSummary'
+
+  /projects/{projectId}/repository:
+    get:
+      tags: [GitHub]
+      summary: Get the repository attached to this project
+      description: Returns null (200, not 404) if no repository is attached — a normal, common state, not an error.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Attached repository, or null
+          content:
+            application/json:
+              schema:
+                nullable: true
+                allOf:
+                  - $ref: '#/components/schemas/Repository'
+    post:
+      tags: [GitHub]
+      summary: Attach a repository to this project
+      description: githubRepoId must come from GET .../github/candidates (i.e. must belong to an installation on this project's org, and not already be attached elsewhere).
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RepositoryCreateRequest'
+      responses:
+        '201':
+          description: Repository attached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Repository'
+    delete:
+      tags: [GitHub]
+      summary: Detach the repository from this project
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Repository detached
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
 
   /projects/{projectId}/tasks:
     get:
@@ -462,8 +648,12 @@ paths:
       parameters:
         - $ref: '#/components/parameters/TaskId'
       responses:
-        '204':
+        '200':
           description: Task deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
 
   /files:
     get:
@@ -512,8 +702,12 @@ paths:
       parameters:
         - $ref: '#/components/parameters/FileId'
       responses:
-        '204':
+        '200':
           description: File deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
 
   /reports:
     get:
@@ -600,6 +794,12 @@ components:
         default: 20
     UserId:
       name: userId
+      in: path
+      required: true
+      schema:
+        type: string
+    OrgId:
+      name: orgId
       in: path
       required: true
       schema:
@@ -726,6 +926,20 @@ components:
           type: boolean
         message:
           type: string
+    DeletedResponse:
+      type: object
+      description: >
+        Every delete endpoint in this API returns 200 with this envelope
+        (NestJS's global TransformInterceptor, no @HttpCode(204) override
+        anywhere) — not 204 No Content.
+      required: [statusCode, message]
+      properties:
+        statusCode:
+          type: integer
+          example: 200
+        message:
+          type: string
+          example: success
     HealthResponse:
       type: object
       required: [status, timestamp]
@@ -743,44 +957,6 @@ components:
           type: string
         code:
           type: string
-    RegisterRequest:
-      type: object
-      required: [name, email, password]
-      properties:
-        name:
-          type: string
-        email:
-          type: string
-          format: email
-        password:
-          type: string
-          format: password
-    LoginRequest:
-      type: object
-      required: [email, password]
-      properties:
-        email:
-          type: string
-          format: email
-        password:
-          type: string
-          format: password
-    RefreshTokenRequest:
-      type: object
-      required: [refreshToken]
-      properties:
-        refreshToken:
-          type: string
-    AuthResponse:
-      type: object
-      required: [accessToken, refreshToken, user]
-      properties:
-        accessToken:
-          type: string
-        refreshToken:
-          type: string
-        user:
-          $ref: '#/components/schemas/User'
     User:
       type: object
       required: [id, name, email, role]
@@ -812,11 +988,70 @@ components:
         role:
           type: string
           enum: [admin, lead, developer]
-    Project:
+    Org:
       type: object
-      required: [id, name, status]
+      required: [id, name, slug]
       properties:
         id:
+          type: string
+        name:
+          type: string
+        slug:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    OrgCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+          description: Lowercase letters, numbers, and hyphens only. Derived from name if omitted.
+          pattern: '^[a-z0-9-]+$'
+    OrgUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        slug:
+          type: string
+          pattern: '^[a-z0-9-]+$'
+    OrgMember:
+      type: object
+      required: [orgId, userId, role]
+      properties:
+        orgId:
+          type: string
+        userId:
+          type: string
+        role:
+          type: string
+          enum: [admin, lead, developer]
+        joinedAt:
+          type: string
+          format: date-time
+    OrgMemberCreateRequest:
+      type: object
+      required: [userId, role]
+      properties:
+        userId:
+          type: string
+        role:
+          type: string
+          enum: [admin, lead, developer]
+    Project:
+      type: object
+      required: [id, orgId, name, status]
+      properties:
+        id:
+          type: string
+        orgId:
           type: string
         name:
           type: string
@@ -835,8 +1070,10 @@ components:
           format: date-time
     ProjectCreateRequest:
       type: object
-      required: [name]
+      required: [orgId, name]
       properties:
+        orgId:
+          type: string
         name:
           type: string
         description:
@@ -847,6 +1084,7 @@ components:
           default: draft
     ProjectUpdateRequest:
       type: object
+      description: orgId is intentionally not settable here — a project's org is fixed at creation.
       properties:
         name:
           type: string
@@ -855,6 +1093,38 @@ components:
         status:
           type: string
           enum: [draft, active, archived]
+    ProjectMember:
+      type: object
+      required: [projectId, userId, role]
+      properties:
+        projectId:
+          type: string
+        userId:
+          type: string
+        role:
+          type: string
+          description: Free-text, user-defined label (not a fixed enum like OrgMember.role).
+          maxLength: 64
+        addedAt:
+          type: string
+          format: date-time
+    ProjectMemberCreateRequest:
+      type: object
+      required: [userId, role]
+      properties:
+        userId:
+          type: string
+          description: Must already be a member of the project's organization.
+        role:
+          type: string
+          maxLength: 64
+    ProjectMemberUpdateRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          maxLength: 64
     Task:
       type: object
       required: [id, projectId, title, status]
@@ -992,6 +1262,25 @@ components:
           type: integer
         total:
           type: integer
+    PaginatedOrgs:
+      type: object
+      required: [items, page, limit, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Org'
+        page:
+          type: integer
+        limit:
+          type: integer
+        total:
+          type: integer
+    OrgMemberList:
+      type: array
+      description: Not paginated — returns every member of the organization.
+      items:
+        $ref: '#/components/schemas/OrgMember'
     PaginatedProjects:
       type: object
       required: [items, page, limit, total]
@@ -1006,6 +1295,80 @@ components:
           type: integer
         total:
           type: integer
+    ProjectMemberList:
+      type: array
+      description: Not paginated — returns every team member of the project.
+      items:
+        $ref: '#/components/schemas/ProjectMember'
+    Repository:
+      type: object
+      required: [id, projectId, githubRepoId, fullName, installationId, state]
+      properties:
+        id:
+          type: string
+        projectId:
+          type: string
+        githubRepoId:
+          type: string
+          description: GitHub's numeric repo id, as a string (not this API's own id).
+        fullName:
+          type: string
+          example: octocat/hello-world
+        installationId:
+          type: string
+        state:
+          type: string
+          enum: [connected, indexing, indexed, live_webhook, disabled, error]
+          description: Only 'connected' is reachable from this pass — the rest are set by the (not yet built) indexing worker.
+        headSha:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    RepositoryCreateRequest:
+      type: object
+      required: [githubRepoId, fullName, installationId]
+      properties:
+        githubRepoId:
+          type: string
+        fullName:
+          type: string
+        installationId:
+          type: string
+    GithubRepoCandidate:
+      type: object
+      required: [githubRepoId, fullName, installationId]
+      properties:
+        githubRepoId:
+          type: string
+        fullName:
+          type: string
+        installationId:
+          type: string
+    IngestionEventSummary:
+      type: object
+      required: [id, eventType, deliveryId, receivedAt]
+      properties:
+        id:
+          type: string
+        eventType:
+          type: string
+          example: push
+        action:
+          type: string
+        deliveryId:
+          type: string
+        repositoryFullName:
+          type: string
+        entityId:
+          type: string
+          description: Best-effort — commit SHA for push, PR/issue number for those events, installation id for installation events.
+        receivedAt:
+          type: string
+          format: date-time
     TaskList:
       type: object
       required: [items]

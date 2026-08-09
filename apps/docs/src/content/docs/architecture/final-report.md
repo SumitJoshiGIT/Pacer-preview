@@ -1,6 +1,6 @@
 ---
 title: Final Project Report
-description: Executive summary, ownership, timeline, and evaluation criteria for AetherIntel.
+description: Executive summary, ownership, timeline, and evaluation criteria for Aether.
 sidebar:
   order: 4
 ---
@@ -10,7 +10,7 @@ Date: 2026-08-05
 
 ## Executive summary
 
-AetherIntel gives engineering teams visibility into **who knows what**, where **technical debt** concentrates, and which modules have a low **bus factor**. It combines static code analysis, developer chat, and hybrid graph + vector retrieval.
+Aether gives engineering teams visibility into **who knows what**, where **technical debt** concentrates, and which modules have a low **bus factor**. It combines static code analysis, developer chat, and hybrid graph + vector retrieval.
 
 ### Capabilities
 

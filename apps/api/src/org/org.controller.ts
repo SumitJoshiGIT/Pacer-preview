@@ -14,6 +14,7 @@ import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { AddOrgMemberDto } from './dto/add-org-member.dto';
 import { CreateOrgDto } from './dto/create-org.dto';
 import { UpdateOrgDto } from './dto/update-org.dto';
+import { UpdateOrgMemberDto } from './dto/update-org-member.dto';
 import { OrgService } from './org.service';
 
 @UseGuards(JwtAuthGuard)
@@ -54,6 +55,15 @@ export class OrgController {
   @Post(':orgId/members')
   addMember(@Param('orgId') orgId: string, @Body() dto: AddOrgMemberDto) {
     return this.orgService.addMember(orgId, dto);
+  }
+
+  @Patch(':orgId/members/:userId')
+  updateMember(
+    @Param('orgId') orgId: string,
+    @Param('userId') userId: string,
+    @Body() dto: UpdateOrgMemberDto,
+  ) {
+    return this.orgService.updateMember(orgId, userId, dto);
   }
 
   @Delete(':orgId/members/:userId')

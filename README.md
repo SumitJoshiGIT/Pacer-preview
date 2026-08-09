@@ -1,4 +1,4 @@
-# AetherIntel
+# Aether
 
 Codebase & developer intelligence platform — ownership visibility, technical debt signals, and cited answers from code + chat.
 
@@ -15,6 +15,7 @@ Codebase & developer intelligence platform — ownership visibility, technical d
 | [Repository Structure](docs/architecture/repository-structure.md) | Monorepo map |
 | [GitHub Integration](docs/architecture/github-integration.md) | Webhooks → queue → graph / vector design |
 | [System Design](docs/architecture/system-design.md) | End-to-end architecture, data model, and request flows — reconciles docs against the current boilerplate |
+| [Authentication](docs/architecture/authentication.md) | Session vs JWT, Better Auth routes, OAuth flow, frontend integration plan |
 | [Final Project Report](docs/architecture/final-report.md) | Timeline, ownership, evaluation |
 | [Agent Prompts](docs/agents/prompts.md) | Mentoring / architecture system prompts |
 | [Code of Conduct](docs/guides/code-of-conduct.md) | Contributor norms |
@@ -23,7 +24,7 @@ Codebase & developer intelligence platform — ownership visibility, technical d
 
 ```bash
 # run docs locally
-npm run dev --workspace docs
+pnpm --filter docs dev
 # → http://localhost:4321/Final-Year-Major-Project/
 ```
 
@@ -57,24 +58,28 @@ packages/
 
 ```bash
 # 1. Install workspace deps
-npm ci
+pnpm install --frozen-lockfile
 
-# 2. Start Postgres + Redis
+# 2. Copy env template and fill in real values — docker-compose and every
+#    app read .env (gitignored), not the tracked .env.example
+cp .env.example .env
+
+# 3. Start Postgres + Redis
 docker compose up --build
 
-# 3. Run services (separate terminals)
-npm run dev:api
-npm run dev:worker
-npm run dev:web
+# 4. Run services (separate terminals)
+pnpm run dev:api
+pnpm run dev:worker
+pnpm run dev:web
 ```
 
 Useful gates:
 
 ```bash
-npm run typecheck
-npm run build
-npm run test
-npm run ci
+pnpm run typecheck
+pnpm run build
+pnpm run test
+pnpm run ci
 ```
 
 ## License / conduct

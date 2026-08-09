@@ -1,6 +1,6 @@
 ---
 title: Developer Workflow
-description: Branching, local commands, PR checks, and troubleshooting for AetherIntel.
+description: Branching, local commands, PR checks, and troubleshooting for Aether.
 sidebar:
   order: 1
 ---

@@ -1,6 +1,6 @@
 ---
 title: Getting Started
-description: Install dependencies and run the AetherIntel stack locally.
+description: Install dependencies and run the Aether stack locally.
 sidebar:
   order: 0
 ---
@@ -11,7 +11,7 @@ Get a working local environment in a few minutes. You will run Postgres/Redis vi
 
 | Tool | Notes |
 | --- | --- |
-| Node.js LTS + npm | Use the same major version as CI when possible |
+| Node.js LTS + pnpm | Use the same major version as CI when possible; `corepack enable` picks up the pinned pnpm version |
 | Docker + Docker Compose | Required for Postgres and Redis |
 
 Clone the monorepo and work from the repository root (not `apps/docs/`). Markdown lives at `docs/` (symlink into the Starlight content collection).
@@ -19,12 +19,20 @@ Clone the monorepo and work from the repository root (not `apps/docs/`). Markdow
 ## 1. Install dependencies
 
 ```bash
-npm ci
+pnpm install --frozen-lockfile
 ```
 
 This installs workspace packages under `apps/*` and `packages/*`.
 
-## 2. Start infrastructure
+## 2. Configure environment
+
+```bash
+cp .env.example .env
+```
+
+Fill in real values. `.env` is gitignored — `docker-compose.yml`'s `env_file` and every app's own env loading read `.env`, never the tracked `.env.example` (that file is a template only).
+
+## 3. Start infrastructure
 
 ```bash
 docker compose up --build
@@ -32,20 +40,20 @@ docker compose up --build
 
 Leave this terminal running. It brings up Postgres (with init SQL) and Redis for queues.
 
-## 3. Start application services
+## 4. Start application services
 
 Open three terminals from the repo root:
 
 ```bash
-npm run dev:api
+pnpm run dev:api
 ```
 
 ```bash
-npm run dev:worker
+pnpm run dev:worker
 ```
 
 ```bash
-npm run dev:web
+pnpm run dev:web
 ```
 
 | Service | Role |

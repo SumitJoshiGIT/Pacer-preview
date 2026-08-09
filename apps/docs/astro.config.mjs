@@ -14,7 +14,7 @@ export default defineConfig({
       enableLog: false,
     }),
     starlight({
-      title: 'AetherIntel Docs',
+      title: 'Aether Docs',
       sidebar: [
         {
           label: 'Guides',
@@ -23,6 +23,10 @@ export default defineConfig({
         {
           label: 'Architecture',
           items: [{ autogenerate: { directory: 'architecture' } }],
+        },
+        {
+          label: 'UI',
+          items: [{ autogenerate: { directory: 'ui' } }],
         },
         {
           label: 'Agents',
