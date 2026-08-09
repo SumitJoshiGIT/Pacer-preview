@@ -26,11 +26,15 @@ This installs workspace packages under `apps/*` and `packages/*`.
 
 ## 2. Configure environment
 
+Each app owns its own env file, split by who actually reads each variable:
+
 ```bash
-cp .env.example .env
+cp apps/api/.env.example apps/api/.env
+cp apps/web/.env.example apps/web/.env
+cp apps/worker/.env.example apps/worker/.env
 ```
 
-Fill in real values. `.env` is gitignored — `docker-compose.yml`'s `env_file` and every app's own env loading read `.env`, never the tracked `.env.example` (that file is a template only).
+Fill in real values in each. These `.env` files are gitignored — `docker-compose.yml`'s per-service `env_file` and each app's own env loading read `apps/*/.env`, never the tracked `.env.example` templates.
 
 ## 3. Start infrastructure
 

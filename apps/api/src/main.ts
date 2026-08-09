@@ -1,17 +1,11 @@
 // Must run before any other import — better-auth.instance.ts reads
-// process.env.POSTGRES_URL etc. at module-load time, so .env has to be
-// loaded before that module (or anything importing it) is evaluated.
-//
-// Explicit path, not the bare `import 'dotenv/config'` magic import: that
-// resolves .env relative to process.cwd(), but `pnpm --filter @aetherintel/api
-// dev` (what `dev:api` runs) executes with cwd = apps/api, not the repo
-// root where the single shared .env actually lives — so the default lookup
-// silently finds nothing and every process.env.* read below stays
-// undefined. __dirname here is apps/api/src (dev, via ts-node) or
-// apps/api/dist (prod build) — both three levels below the repo root.
+// process.env.POSTGRES_URL etc. at module-load time, so apps/api/.env has to
+// be loaded before that module (or anything importing it) is evaluated.
+// dotenv's default lookup (relative to process.cwd()) is enough here since
+// both `pnpm --filter @aetherintel/api dev` and the Dockerfile's `node
+// dist/main.js` run with cwd = apps/api, right where .env lives.
 import { config } from 'dotenv';
-import path from 'node:path';
-config({ path: path.resolve(__dirname, '../../../.env') });
+config();
 
 import { NestFactory } from '@nestjs/core';
 import { AppModule } from './app.module';

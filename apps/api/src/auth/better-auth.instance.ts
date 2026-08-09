@@ -6,6 +6,18 @@ import { sendMail } from '../utils/mailer';
 const authBaseUrl = process.env.API_BASE_URL ?? `http://localhost:${process.env.API_PORT ?? 4000}`;
 const authBasePath = '/api/v1/auth';
 
+// apps/web and apps/api are on different registrable domains in production
+// (vercel.app vs onrender.com) — genuinely cross-site, not just cross-port
+// like local dev's two localhost origins (which the SameSite spec treats as
+// same-site regardless of port). authClient.signIn.social()/magicLink() call
+// this API cross-origin via fetch before the browser ever navigates here, so
+// the state/PKCE cookies Better Auth sets on that response need
+// SameSite=None to survive the round trip to the OAuth provider and back —
+// otherwise the callback fails with a state mismatch. SameSite=None requires
+// Secure, which requires HTTPS, hence gating on authBaseUrl's protocol
+// rather than unconditionally enabling it (would break local http dev).
+const isCrossSiteDeployment = authBaseUrl.startsWith('https://');
+
 // The jwt() plugin below exposes key rotation-aware public keys here —
 // JwtAuthGuard verifies bearer tokens against this, not a shared secret.
 export const jwksUrl = `${authBaseUrl}${authBasePath}/jwks`;
@@ -26,6 +38,12 @@ export const auth = betterAuth({
     database: {
       generateId: false,
     },
+    ...(isCrossSiteDeployment && {
+      defaultCookieAttributes: {
+        sameSite: 'none' as const,
+        secure: true,
+      },
+    }),
   },
   user: {
     modelName: 'users',
