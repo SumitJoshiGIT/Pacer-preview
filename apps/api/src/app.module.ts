@@ -12,6 +12,9 @@ import { NotificationModule } from './notification/notification.module';
 import { PaymentModule } from './payment/payment.module';
 import { OrgModule } from './org/org.module';
 import { GithubModule } from './github/github.module';
+import { RetrievalModule } from './retrieval/retrieval.module';
+import { TeamModule } from './team/team.module';
+import { InvitationModule } from './invitation/invitation.module';
 import { NestModule } from '@nestjs/common';
 
 @Module({
@@ -27,6 +30,9 @@ import { NestModule } from '@nestjs/common';
     PaymentModule,
     OrgModule,
     GithubModule,
+    RetrievalModule,
+    TeamModule,
+    InvitationModule,
   ],
   controllers: [AppController],
   providers: [AppService],

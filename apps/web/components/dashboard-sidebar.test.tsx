@@ -23,7 +23,13 @@ describe("DashboardSidebar", () => {
     expect(screen.getByText("Overview")).toBeInTheDocument();
     expect(screen.getByText("Projects")).toBeInTheDocument();
     expect(screen.getByText("Organizations")).toBeInTheDocument();
+    expect(screen.getByText("Inbox")).toBeInTheDocument();
     expect(screen.getByText("Settings")).toBeInTheDocument();
+  });
+
+  it("links Inbox to its href", () => {
+    renderSidebar();
+    expect(screen.getByRole("link", { name: /inbox/i })).toHaveAttribute("href", "/dashboard/inbox");
   });
 
   it("marks not-yet-built nav items as disabled with a 'Soon' badge", () => {

@@ -6,7 +6,6 @@ import { paginate } from '../database/paginate';
 import { throwOnPgWriteError } from '../database/pg-errors';
 import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
-import { AddOrgMemberDto } from './dto/add-org-member.dto';
 import { CreateOrgDto } from './dto/create-org.dto';
 import { UpdateOrgDto } from './dto/update-org.dto';
 import { UpdateOrgMemberDto } from './dto/update-org-member.dto';
@@ -58,16 +57,31 @@ function slugify(name: string): string {
 export class OrgService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
-  async create(dto: CreateOrgDto): Promise<Org> {
+  // Transactional: an org whose creator wasn't inserted as its first admin
+  // member would be immediately unmanageable by them once OrgRolesGuard is
+  // in place (they'd have no org_members row to authorize against), so
+  // these two inserts must succeed or fail together.
+  async create(dto: CreateOrgDto, creatorId: string): Promise<Org> {
     const slug = dto.slug ?? slugify(dto.name);
+    const client = await this.pool.connect();
     try {
-      const result = await this.pool.query<OrgRow>(
-        `INSERT INTO orgs (name, slug) VALUES ($1, $2) RETURNING *`,
-        [dto.name, slug],
-      );
-      return mapOrgRow(result.rows[0]);
+      await client.query('BEGIN');
+      const result = await client.query<OrgRow>(`INSERT INTO orgs (name, slug) VALUES ($1, $2) RETURNING *`, [
+        dto.name,
+        slug,
+      ]);
+      const org = result.rows[0];
+      await client.query(`INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, 'admin')`, [
+        org.id,
+        creatorId,
+      ]);
+      await client.query('COMMIT');
+      return mapOrgRow(org);
     } catch (err) {
+      await client.query('ROLLBACK');
       throwOnPgWriteError(err, { conflict: `An organization with slug "${slug}" already exists` });
+    } finally {
+      client.release();
     }
   }
 
@@ -129,20 +143,9 @@ export class OrgService {
     return result.rows.map(mapOrgMemberRow);
   }
 
-  async addMember(orgId: string, dto: AddOrgMemberDto): Promise<OrgMember> {
-    try {
-      const result = await this.pool.query<OrgMemberRow>(
-        `INSERT INTO org_members (org_id, user_id, role) VALUES ($1, $2, $3) RETURNING *`,
-        [orgId, dto.userId, dto.role],
-      );
-      return mapOrgMemberRow(result.rows[0]);
-    } catch (err) {
-      throwOnPgWriteError(err, {
-        conflict: 'User is already a member of this organization',
-        missingRef: 'Organization or user not found',
-      });
-    }
-  }
+  // No direct addMember here anymore — org membership is only granted by
+  // InvitationService.accept() once the invited user confirms, per this
+  // feature's whole point (see invitation/invitation.service.ts).
 
   async updateMember(orgId: string, userId: string, dto: UpdateOrgMemberDto): Promise<OrgMember> {
     const result = await this.pool.query<OrgMemberRow>(

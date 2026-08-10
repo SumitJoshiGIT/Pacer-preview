@@ -1,7 +1,37 @@
+import { randomBytes } from 'node:crypto';
 import { betterAuth } from 'better-auth';
 import { bearer, jwt, magicLink } from 'better-auth/plugins';
 import { pool } from '../database/pool';
 import { sendMail } from '../utils/mailer';
+
+function slugifyHandle(value: string): string {
+  return value
+    .toLowerCase()
+    .trim()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+// Every signup path (OAuth, magic link, password) goes through
+// databaseHooks.user.create.before below, so this is the one place a new
+// user's searchable handle gets assigned — there's no separate per-provider
+// signup form to collect one from. Falls back email-local-part -> name ->
+// "user" so an empty display name (seen on some test/API-created rows)
+// never produces an empty base to slugify.
+async function generateHandle(email: string, name: string): Promise<string> {
+  const base = slugifyHandle(email.split('@')[0] ?? '') || slugifyHandle(name) || 'user';
+  let candidate = base;
+  // Bounded retry, not query-until-free: a pathological run of collisions
+  // falls back to a random suffix instead of looping forever.
+  for (let suffix = 1; suffix < 20; suffix += 1) {
+    const existing = await pool.query('SELECT 1 FROM users WHERE handle = $1', [candidate]);
+    if (existing.rowCount === 0) {
+      return candidate;
+    }
+    candidate = `${base}-${suffix + 1}`;
+  }
+  return `${base}-${randomBytes(3).toString('hex')}`;
+}
 
 const authBasePath = '/api/v1/auth';
 const webOrigin = process.env.WEB_ORIGIN ?? `http://localhost:${process.env.WEB_PORT ?? 3000}`;
@@ -65,6 +95,26 @@ export const auth = betterAuth({
   onAPIError: {
     errorURL: `${webOrigin}/login`,
   },
+  // Assigns every new user a searchable handle, regardless of which signup
+  // path created them (OAuth/magic-link/password all funnel through this
+  // one hook) — see generateHandle() above for the derivation/uniqueness
+  // logic. Only fills a handle in when one isn't already present, so this
+  // stays a no-op if a future signup path ever does collect one directly.
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          if ('handle' in user && typeof user.handle === 'string' && user.handle) {
+            return { data: user };
+          }
+          const email = typeof user.email === 'string' ? user.email : '';
+          const name = typeof user.name === 'string' ? user.name : '';
+          const handle = await generateHandle(email, name);
+          return { data: { ...user, handle } };
+        },
+      },
+    },
+  },
   advanced: {
     database: {
       generateId: false,
@@ -82,6 +132,21 @@ export const auth = betterAuth({
       emailVerified: 'email_verified',
       createdAt: 'created_at',
       updatedAt: 'updated_at',
+    },
+    // Registered here (not just as a bare DB column) so Better Auth's own
+    // create-user adapter actually persists the value databaseHooks below
+    // injects — an unregistered key returned from the hook would otherwise
+    // be silently dropped from the INSERT. input: false since edits go
+    // through UserService's own PATCH /users/me (plain SQL against
+    // `users`, bypassing Better Auth entirely, same as every other profile
+    // field) rather than Better Auth's generic update-user endpoint.
+    additionalFields: {
+      handle: {
+        type: 'string',
+        required: false,
+        unique: true,
+        input: false,
+      },
     },
   },
   session: {

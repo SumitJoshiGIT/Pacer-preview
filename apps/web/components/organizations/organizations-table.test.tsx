@@ -17,7 +17,6 @@ const baseProps = {
   onCreate: vi.fn(),
   onEdit: vi.fn(),
   onDelete: vi.fn(),
-  onManageMembers: vi.fn(),
 };
 
 describe("OrganizationsTable", () => {
@@ -42,28 +41,19 @@ describe("OrganizationsTable", () => {
     expect(onCreate).toHaveBeenCalled();
   });
 
-  it("renders a row per org with formatted date and wires up row actions", async () => {
+  it("renders a row per org with formatted date, a link to its detail page, and wires up row actions", async () => {
     const onEdit = vi.fn();
     const onDelete = vi.fn();
-    const onManageMembers = vi.fn();
-    render(
-      <OrganizationsTable
-        {...baseProps}
-        orgs={orgs}
-        onEdit={onEdit}
-        onDelete={onDelete}
-        onManageMembers={onManageMembers}
-      />,
-    );
+    render(<OrganizationsTable {...baseProps} orgs={orgs} onEdit={onEdit} onDelete={onDelete} />);
 
     expect(screen.getByText("Acme")).toBeInTheDocument();
     expect(screen.getByText("acme")).toBeInTheDocument();
     expect(screen.getByText("Jan 15, 2026")).toBeInTheDocument();
 
-    const user = userEvent.setup();
-    await user.click(screen.getByRole("button", { name: "Manage members of Acme" }));
-    expect(onManageMembers).toHaveBeenCalledWith(orgs[0]);
+    expect(screen.getByRole("link", { name: "Acme" })).toHaveAttribute("href", "/dashboard/organizations/org-1");
+    expect(screen.getByRole("link", { name: "Open Acme" })).toHaveAttribute("href", "/dashboard/organizations/org-1");
 
+    const user = userEvent.setup();
     await user.click(screen.getByRole("button", { name: "Edit Acme" }));
     expect(onEdit).toHaveBeenCalledWith(orgs[0]);
 

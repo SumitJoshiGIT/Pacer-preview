@@ -7,6 +7,10 @@ export interface User {
   id: string;
   name: string;
   email: string;
+  // Short unique human-friendly id, auto-generated at signup (see
+  // auth/better-auth.instance.ts's databaseHooks) — the one users search
+  // each other by, distinct from the UUID `id` and from `email`.
+  handle: string;
   createdAt?: string;
   updatedAt?: string;
 }

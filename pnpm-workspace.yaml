@@ -2,7 +2,9 @@ packages:
   - "apps/*"
   - "packages/*"
 allowBuilds:
+  '@google/genai': true
   esbuild: true
   msgpackr-extract: true
+  protobufjs: true
   sharp: true
   unrs-resolver: true

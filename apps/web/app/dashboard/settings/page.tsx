@@ -1,4 +1,5 @@
 import { ProfileSection } from "../../../components/settings/profile-section";
+import { HandleSection } from "../../../components/settings/handle-section";
 import { SecuritySection } from "../../../components/settings/security-section";
 import { ConnectedAccountsSection } from "../../../components/settings/connected-accounts-section";
 import { SessionsSection } from "../../../components/settings/sessions-section";
@@ -13,6 +14,7 @@ export default function SettingsPage() {
         </header>
 
         <ProfileSection />
+        <HandleSection />
         <SecuritySection />
         <ConnectedAccountsSection />
         <SessionsSection />

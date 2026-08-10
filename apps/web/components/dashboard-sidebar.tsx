@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { Building2, CreditCard, FileText, FolderGit2, LayoutGrid, Settings, Users } from "lucide-react";
+import { Building2, CreditCard, FileText, FolderGit2, Inbox, LayoutGrid, Settings, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import {
   Sidebar,
@@ -16,15 +16,19 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar";
 
-// Only "Overview", "Projects", "Organizations", and "Settings" have real
-// pages behind them right now — the rest are shown disabled rather than
-// omitted, so the intended IA (design-strategy.md: Overview / Projects /
-// Reports / Team & Roles / Billing / Settings) is visible ahead of the
-// pages actually existing, without shipping dead links.
+// Only "Overview", "Projects", "Organizations", "Inbox", and "Settings"
+// have real pages behind them right now — the rest are shown disabled
+// rather than omitted, so the intended IA (design-strategy.md: Overview /
+// Projects / Reports / Team & Roles / Billing / Settings) is visible ahead
+// of the pages actually existing, without shipping dead links. Team
+// management itself is real (per-org, via each org's own detail page's
+// Teams tab) — "Team & Roles" here would be a redundant global page on top
+// of that, not a missing one, so it stays a placeholder.
 const NAV_ITEMS: { label: string; href: string | null; icon: LucideIcon }[] = [
   { label: "Overview", href: "/dashboard", icon: LayoutGrid },
   { label: "Projects", href: "/dashboard/projects", icon: FolderGit2 },
   { label: "Organizations", href: "/dashboard/organizations", icon: Building2 },
+  { label: "Inbox", href: "/dashboard/inbox", icon: Inbox },
   { label: "Reports", href: null, icon: FileText },
   { label: "Team & Roles", href: null, icon: Users },
   { label: "Billing", href: null, icon: CreditCard },

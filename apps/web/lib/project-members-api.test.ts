@@ -7,7 +7,7 @@ vi.mock("./api-client", async () => {
   return { ...actual, apiFetch };
 });
 
-import { addProjectMember, listProjectMembers, removeProjectMember, updateProjectMemberRole } from "./project-members-api";
+import { listProjectMembers, removeProjectMember, updateProjectMemberRole } from "./project-members-api";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -23,16 +23,6 @@ describe("project-members-api", () => {
     apiFetch.mockResolvedValue(jsonResponse({ data: members }));
     await expect(listProjectMembers("p-1")).resolves.toEqual(members);
     expect(apiFetch).toHaveBeenCalledWith("/api/v1/projects/p-1/members");
-  });
-
-  it("addProjectMember POSTs userId and a free-text role", async () => {
-    apiFetch.mockResolvedValue(jsonResponse({ data: { projectId: "p-1", userId: "u-1", role: "Reviewer" } }));
-    await addProjectMember("p-1", { userId: "u-1", role: "Reviewer" });
-    expect(apiFetch).toHaveBeenCalledWith("/api/v1/projects/p-1/members", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ userId: "u-1", role: "Reviewer" }),
-    });
   });
 
   it("updateProjectMemberRole PATCHes the specific member", async () => {

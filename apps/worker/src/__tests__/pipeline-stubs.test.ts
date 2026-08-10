@@ -16,11 +16,16 @@ describe("pipeline stubs", () => {
     await expect(store.upsertDependencyEdges([])).rejects.toThrow(NotImplementedError);
   });
 
-  it("EmbeddingPipeline methods throw NotImplementedError until wired up", async () => {
+  // EmbeddingPipeline is no longer a stub (see pipeline/embeddings.ts) — it
+  // calls the real Voyage client and Postgres pool, neither of which is
+  // available in this test environment without live credentials/a DB, so
+  // its behavior isn't asserted here. `upsert([])` is still safe to call
+  // with no live dependencies since the empty-batch short-circuit runs
+  // before either is touched.
+  it("EmbeddingPipeline.upsert no-ops on an empty batch without touching Voyage or Postgres", async () => {
     const pipeline = new EmbeddingPipeline();
 
-    await expect(pipeline.embed(["hello"])).rejects.toThrow(NotImplementedError);
-    await expect(pipeline.upsert([])).rejects.toThrow(NotImplementedError);
+    await expect(pipeline.upsert([])).resolves.toBeUndefined();
   });
 
   it("PostgresIdempotencyStore methods throw NotImplementedError until wired up", async () => {

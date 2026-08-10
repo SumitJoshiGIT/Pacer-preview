@@ -1,6 +1,19 @@
 node_modules
 **/node_modules
 .next
+**/.next
 dist
+**/dist
 npm-debug.log
+
+# Real env files (with live secrets — OAuth secrets, GitHub App private key,
+# prod DB connection strings) must never end up baked into an image layer.
+# docker-compose.yml already injects them at container runtime via
+# env_file:/environment:, so the running app never needs them present
+# inside the image itself. Excludes .env.example too (harmless, but nothing
+# at runtime reads it either).
+.env
+.env.*
+**/.env
+**/.env.*
 

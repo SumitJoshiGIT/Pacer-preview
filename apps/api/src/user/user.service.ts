@@ -4,7 +4,7 @@ import { buildSetClause } from '../database/build-set-clause';
 import { PG_POOL } from '../database/database.module';
 import { paginate } from '../database/paginate';
 import { throwOnPgWriteError } from '../database/pg-errors';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
+import { FindUsersQueryDto } from './dto/find-users-query.dto';
 import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { User } from './interfaces/user.interface';
@@ -13,6 +13,7 @@ interface UserRow {
   id: string;
   name: string;
   email: string;
+  handle: string;
   created_at: string;
   updated_at: string;
 }
@@ -22,6 +23,7 @@ function mapUserRow(row: UserRow): User {
     id: row.id,
     name: row.name,
     email: row.email,
+    handle: row.handle,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -39,11 +41,18 @@ export class UserService {
     return this.update(userId, dto);
   }
 
-  findAll(query: PaginationQueryDto): Promise<PaginatedResult<User>> {
+  findAll(query: FindUsersQueryDto): Promise<PaginatedResult<User>> {
+    const values: unknown[] = [];
+    let whereSql = '';
+    if (query.search) {
+      values.push(`%${query.search}%`);
+      whereSql = ` WHERE name ILIKE $${values.length} OR email ILIKE $${values.length} OR handle ILIKE $${values.length}`;
+    }
+
     return paginate<UserRow, User>(this.pool, {
-      selectSql: `SELECT * FROM users`,
-      countSql: `SELECT COUNT(*) FROM users`,
-      values: [],
+      selectSql: `SELECT * FROM users${whereSql}`,
+      countSql: `SELECT COUNT(*) FROM users${whereSql}`,
+      values,
       page: query.page,
       limit: query.limit,
       mapRow: mapUserRow,
@@ -59,7 +68,7 @@ export class UserService {
   }
 
   async update(userId: string, dto: UpdateUserDto): Promise<User> {
-    const { setSql, values } = buildSetClause({ name: dto.name, email: dto.email });
+    const { setSql, values } = buildSetClause({ name: dto.name, email: dto.email, handle: dto.handle });
     if (!setSql) {
       return this.findOne(userId);
     }
@@ -71,7 +80,15 @@ export class UserService {
         [...values, userId],
       );
     } catch (err) {
-      throwOnPgWriteError(err, { conflict: dto.email ? `Email "${dto.email}" is already in use` : undefined });
+      const conflict =
+        dto.email && dto.handle
+          ? 'Email or handle is already in use'
+          : dto.email
+            ? `Email "${dto.email}" is already in use`
+            : dto.handle
+              ? `Handle "${dto.handle}" is already in use`
+              : undefined;
+      throwOnPgWriteError(err, { conflict });
     }
 
     if (result.rows.length === 0) {

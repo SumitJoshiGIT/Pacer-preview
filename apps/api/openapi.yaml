@@ -19,14 +19,18 @@ tags:
   - name: Auth
   - name: Users
   - name: Organizations
+  - name: Teams
   - name: Projects
   - name: Project Members
+  - name: Project Teams
+  - name: Invitations
   - name: GitHub
   - name: Tasks
   - name: Files
   - name: Reports
   - name: Notifications
   - name: Payments
+  - name: Retrieval
 security:
   - bearerAuth: []
 paths:
@@ -133,9 +137,15 @@ paths:
     get:
       tags: [Users]
       summary: List users
+      description: With `search`, matches ILIKE against name, email, and handle — handle is the field meant for exact "search by unique id" lookups.
       parameters:
         - $ref: '#/components/parameters/Page'
         - $ref: '#/components/parameters/Limit'
+        - name: search
+          in: query
+          required: false
+          schema:
+            type: string
       responses:
         '200':
           description: User list
@@ -278,29 +288,35 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrgMemberList'
-    post:
+    # No POST here — membership is only granted by accepting an invitation
+    # (POST /orgs/{orgId}/invitations, then POST /invitations/{id}/accept),
+    # never added directly.
+
+  /orgs/{orgId}/members/{userId}:
+    patch:
       tags: [Organizations]
-      summary: Add an organization member
+      summary: Change an organization member's role
+      description: Caller must be an org admin.
       parameters:
         - $ref: '#/components/parameters/OrgId'
+        - $ref: '#/components/parameters/UserId'
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OrgMemberCreateRequest'
+              $ref: '#/components/schemas/OrgMemberUpdateRequest'
       responses:
-        '201':
-          description: Organization member added
+        '200':
+          description: Organization member updated
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/OrgMember'
-
-  /orgs/{orgId}/members/{userId}:
     delete:
       tags: [Organizations]
       summary: Remove an organization member
+      description: Caller must be an org admin.
       parameters:
         - $ref: '#/components/parameters/OrgId'
         - $ref: '#/components/parameters/UserId'
@@ -311,6 +327,163 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeletedResponse'
+
+  /orgs/{orgId}/teams:
+    get:
+      tags: [Teams]
+      summary: List an organization's teams
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      responses:
+        '200':
+          description: Team list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamList'
+    post:
+      tags: [Teams]
+      summary: Create a team
+      description: Caller must be an admin or lead of the organization.
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamCreateRequest'
+      responses:
+        '201':
+          description: Team created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+
+  /teams/{teamId}:
+    get:
+      tags: [Teams]
+      summary: Get a team by ID
+      parameters:
+        - $ref: '#/components/parameters/TeamId'
+      responses:
+        '200':
+          description: Team found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+    patch:
+      tags: [Teams]
+      summary: Update a team by ID
+      description: Caller must be an admin or lead of the team's organization.
+      parameters:
+        - $ref: '#/components/parameters/TeamId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamUpdateRequest'
+      responses:
+        '200':
+          description: Team updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Team'
+    delete:
+      tags: [Teams]
+      summary: Delete a team by ID
+      description: Caller must be an admin or lead of the team's organization.
+      parameters:
+        - $ref: '#/components/parameters/TeamId'
+      responses:
+        '200':
+          description: Team deleted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
+
+  /teams/{teamId}/members:
+    get:
+      tags: [Teams]
+      summary: List a team's members
+      parameters:
+        - $ref: '#/components/parameters/TeamId'
+      responses:
+        '200':
+          description: Team member list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMemberList'
+    post:
+      tags: [Teams]
+      summary: Add a team member
+      description: >
+        Direct/instant, no invitation — userId must already be a member of
+        the team's organization (they already consented to joining the org;
+        adding them to an internal sub-grouping doesn't need a second
+        consent). Caller must be an admin or lead of the team's organization.
+      parameters:
+        - $ref: '#/components/parameters/TeamId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TeamMemberCreateRequest'
+      responses:
+        '201':
+          description: Team member added
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TeamMember'
+
+  /teams/{teamId}/members/{userId}:
+    delete:
+      tags: [Teams]
+      summary: Remove a team member
+      description: Caller must be an admin or lead of the team's organization.
+      parameters:
+        - $ref: '#/components/parameters/TeamId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Team member removed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
+
+  /orgs/{orgId}/invitations:
+    post:
+      tags: [Invitations]
+      summary: Invite a user to join this organization
+      description: >
+        Creates a pending invitation, an in-app notification, and sends an
+        email — membership is only granted once the invitee accepts via
+        POST /invitations/{id}/accept. Caller must be an admin or lead of
+        the organization; userId must not already be a member.
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/OrgInvitationCreateRequest'
+      responses:
+        '201':
+          description: Invitation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
 
   /projects:
     get:
@@ -397,7 +570,12 @@ paths:
   /projects/{projectId}/members:
     get:
       tags: [Project Members]
-      summary: List a project's team members
+      summary: List a project's direct/individual members
+      description: >
+        Direct, individual members only — access granted via a team
+        (POST /projects/{projectId}/teams) is listed separately and never
+        flattened in here, so it's always clear whether access came from an
+        individual invite or a team grant.
       parameters:
         - $ref: '#/components/parameters/ProjectId'
       responses:
@@ -407,30 +585,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ProjectMemberList'
-    post:
-      tags: [Project Members]
-      summary: Add a project team member
-      description: userId must already be a member of the project's organization.
-      parameters:
-        - $ref: '#/components/parameters/ProjectId'
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/ProjectMemberCreateRequest'
-      responses:
-        '201':
-          description: Project member added
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ProjectMember'
+    # No POST here — adding a member is POST /projects/{projectId}/invitations,
+    # then POST /invitations/{id}/accept. userId does NOT need to already be
+    # an org member — inviting someone outside the org directly to a single
+    # project is supported on purpose.
 
   /projects/{projectId}/members/{userId}:
     patch:
       tags: [Project Members]
       summary: Change a project team member's role
+      description: Caller must be an admin or lead of the project's organization.
       parameters:
         - $ref: '#/components/parameters/ProjectId'
         - $ref: '#/components/parameters/UserId'
@@ -450,6 +614,7 @@ paths:
     delete:
       tags: [Project Members]
       summary: Remove a project team member
+      description: Caller must be an admin or lead of the project's organization.
       parameters:
         - $ref: '#/components/parameters/ProjectId'
         - $ref: '#/components/parameters/UserId'
@@ -460,6 +625,107 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/DeletedResponse'
+
+  /projects/{projectId}/teams:
+    get:
+      tags: [Project Teams]
+      summary: List teams granted access to this project
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Project team grant list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTeamList'
+    post:
+      tags: [Project Teams]
+      summary: Grant a team access to this project
+      description: >
+        Direct/instant, unlike inviting an individual member above — the org
+        already controls the team being granted access, so there's no
+        individual to get consent from. Every current and future member of
+        the team inherits this role; it isn't a snapshot copy. Caller must
+        be an admin or lead of the project's organization.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectTeamCreateRequest'
+      responses:
+        '201':
+          description: Team granted access
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTeam'
+
+  /projects/{projectId}/teams/{teamId}:
+    patch:
+      tags: [Project Teams]
+      summary: Change a team's granted role on this project
+      description: Caller must be an admin or lead of the project's organization.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/TeamId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectTeamUpdateRequest'
+      responses:
+        '200':
+          description: Team grant updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProjectTeam'
+    delete:
+      tags: [Project Teams]
+      summary: Revoke a team's access to this project
+      description: Caller must be an admin or lead of the project's organization.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - $ref: '#/components/parameters/TeamId'
+      responses:
+        '200':
+          description: Team grant revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeletedResponse'
+
+  /projects/{projectId}/invitations:
+    post:
+      tags: [Invitations]
+      summary: Invite a user to join this project directly
+      description: >
+        Creates a pending invitation, an in-app notification, and sends an
+        email — membership is only granted once the invitee accepts via
+        POST /invitations/{id}/accept. userId does NOT need to already be a
+        member of the project's organization — this is the supported path
+        for inviting someone entirely outside the org to a single project.
+        Caller must be an admin or lead of the project's organization.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProjectInvitationCreateRequest'
+      responses:
+        '201':
+          description: Invitation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
 
   /projects/{projectId}/github/install-url:
     get:
@@ -741,6 +1007,10 @@ paths:
     get:
       tags: [Notifications]
       summary: List notifications
+      description: >
+        Newest first. 'invitation'-type rows carry a nested invitation
+        object (current status, scope, role, org/project ids) so the inbox
+        can render Accept/Decline inline without a second fetch.
       responses:
         '200':
           description: Notification list
@@ -748,6 +1018,122 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/NotificationList'
+
+  /notifications/unread-count:
+    get:
+      tags: [Notifications]
+      summary: Get the caller's unread notification count
+      description: For a bell-icon badge — cheaper than fetching the full list just to count it.
+      responses:
+        '200':
+          description: Unread count
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UnreadCountResponse'
+
+  /notifications/{id}/read:
+    patch:
+      tags: [Notifications]
+      summary: Mark a notification as read
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Notification updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+
+  /invitations:
+    get:
+      tags: [Invitations]
+      summary: List invitations addressed to the caller
+      responses:
+        '200':
+          description: Invitation list
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationList'
+
+  /invitations/{id}/accept:
+    post:
+      tags: [Invitations]
+      summary: Accept an invitation
+      description: >
+        Only the invitee may accept their own invitation, and only while it
+        is still 'pending'. Writes the real org_members/project_members row
+        in the same transaction as marking the invitation 'accepted', and
+        marks the linked notification read.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Invitation accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+
+  /invitations/{id}/decline:
+    post:
+      tags: [Invitations]
+      summary: Decline an invitation
+      description: Only the invitee may decline their own invitation, and only while it is still 'pending'.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '201':
+          description: Invitation declined
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Invitation'
+
+  /query:
+    post:
+      tags: [Retrieval]
+      summary: RAG bot Q&A — embeds the question, retrieves context, synthesizes a cited answer
+      description: >
+        See docs/architecture/llm-integration.md §4 for the full flow. As of
+        this pass, retrieveContext() (pgvector + graph retrieval) is not yet
+        implemented — this endpoint returns 501 until that lands. The
+        QueryResponse shape below describes the intended contract, including
+        NFR-3.2's fallback (`synthesized: false`) when the LLM call fails but
+        retrieval succeeded.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/QueryRequest'
+      responses:
+        '200':
+          description: Query answered (synthesized, or raw context on LLM fallback per NFR-3.2)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QueryResponse'
+        '501':
+          description: Not implemented — retrieveContext() is still a stub
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
 components:
   securitySchemes:
@@ -806,6 +1192,12 @@ components:
         type: string
     ProjectId:
       name: projectId
+      in: path
+      required: true
+      schema:
+        type: string
+    TeamId:
+      name: teamId
       in: path
       required: true
       schema:
@@ -959,7 +1351,7 @@ components:
           type: string
     User:
       type: object
-      required: [id, name, email, role]
+      required: [id, name, email, handle]
       properties:
         id:
           type: string
@@ -968,9 +1360,12 @@ components:
         email:
           type: string
           format: email
-        role:
+        handle:
           type: string
-          enum: [admin, lead, developer]
+          description: >
+            Short unique human-friendly id (e.g. "sumit-joshi"), distinct
+            from id and email — the one users search each other by.
+            Auto-generated at signup; editable afterward.
         createdAt:
           type: string
           format: date-time
@@ -985,9 +1380,11 @@ components:
         email:
           type: string
           format: email
-        role:
+        handle:
           type: string
-          enum: [admin, lead, developer]
+          minLength: 3
+          maxLength: 30
+          pattern: '^[a-z0-9-]+$'
     Org:
       type: object
       required: [id, name, slug]
@@ -1036,12 +1433,10 @@ components:
         joinedAt:
           type: string
           format: date-time
-    OrgMemberCreateRequest:
+    OrgMemberUpdateRequest:
       type: object
-      required: [userId, role]
+      required: [role]
       properties:
-        userId:
-          type: string
         role:
           type: string
           enum: [admin, lead, developer]
@@ -1108,20 +1503,142 @@ components:
         addedAt:
           type: string
           format: date-time
-    ProjectMemberCreateRequest:
+    ProjectMemberUpdateRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          maxLength: 64
+    Team:
+      type: object
+      required: [id, orgId, name]
+      properties:
+        id:
+          type: string
+        orgId:
+          type: string
+        name:
+          type: string
+        description:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    TeamCreateRequest:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+    TeamUpdateRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+    TeamMember:
+      type: object
+      required: [teamId, userId]
+      description: No role field — a team's project-facing role comes from ProjectTeam below, uniform across every member.
+      properties:
+        teamId:
+          type: string
+        userId:
+          type: string
+        addedAt:
+          type: string
+          format: date-time
+    TeamMemberCreateRequest:
+      type: object
+      required: [userId]
+      properties:
+        userId:
+          type: string
+          description: Must already be a member of the team's organization.
+    ProjectTeam:
+      type: object
+      required: [projectId, teamId, role]
+      description: Grants every member of teamId this role on the project. Listed separately from ProjectMember — never flattened together.
+      properties:
+        projectId:
+          type: string
+        teamId:
+          type: string
+        role:
+          type: string
+          maxLength: 64
+        addedAt:
+          type: string
+          format: date-time
+    ProjectTeamCreateRequest:
+      type: object
+      required: [teamId, role]
+      properties:
+        teamId:
+          type: string
+        role:
+          type: string
+          maxLength: 64
+    ProjectTeamUpdateRequest:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          maxLength: 64
+    Invitation:
+      type: object
+      required: [id, scope, orgId, invitedUserId, invitedByUserId, role, status]
+      properties:
+        id:
+          type: string
+        scope:
+          type: string
+          enum: [org, project]
+        orgId:
+          type: string
+        projectId:
+          type: string
+          description: Set only when scope is 'project'.
+        invitedUserId:
+          type: string
+        invitedByUserId:
+          type: string
+        role:
+          type: string
+          description: org_role value (admin/lead/developer) when scope is 'org'; free text when scope is 'project'.
+        status:
+          type: string
+          enum: [pending, accepted, declined, revoked]
+        createdAt:
+          type: string
+          format: date-time
+        respondedAt:
+          type: string
+          format: date-time
+    OrgInvitationCreateRequest:
       type: object
       required: [userId, role]
       properties:
         userId:
           type: string
-          description: Must already be a member of the project's organization.
         role:
           type: string
-          maxLength: 64
-    ProjectMemberUpdateRequest:
+          enum: [admin, lead, developer]
+    ProjectInvitationCreateRequest:
       type: object
-      required: [role]
+      required: [userId, role]
       properties:
+        userId:
+          type: string
+          description: Any existing user — does not need to already be a member of the project's organization.
         role:
           type: string
           maxLength: 64
@@ -1235,10 +1752,13 @@ components:
           format: date-time
     Notification:
       type: object
-      required: [id, title, message, read]
+      required: [id, type, title, message, read]
       properties:
         id:
           type: string
+        type:
+          type: string
+          enum: [info, invitation]
         title:
           type: string
         message:
@@ -1248,6 +1768,34 @@ components:
         createdAt:
           type: string
           format: date-time
+        invitation:
+          allOf:
+            - $ref: '#/components/schemas/NotificationInvitationSummary'
+          description: Present only on type='invitation' rows.
+    NotificationInvitationSummary:
+      type: object
+      required: [id, scope, status, orgId, role]
+      properties:
+        id:
+          type: string
+        scope:
+          type: string
+          enum: [org, project]
+        status:
+          type: string
+          enum: [pending, accepted, declined, revoked]
+        orgId:
+          type: string
+        projectId:
+          type: string
+        role:
+          type: string
+    UnreadCountResponse:
+      type: object
+      required: [count]
+      properties:
+        count:
+          type: integer
     PaginatedUsers:
       type: object
       required: [items, page, limit, total]
@@ -1297,9 +1845,29 @@ components:
           type: integer
     ProjectMemberList:
       type: array
-      description: Not paginated — returns every team member of the project.
+      description: Not paginated — returns every direct/individual member of the project (team grants are listed separately, see ProjectTeamList).
       items:
         $ref: '#/components/schemas/ProjectMember'
+    TeamList:
+      type: array
+      description: Not paginated — returns every team in the organization.
+      items:
+        $ref: '#/components/schemas/Team'
+    TeamMemberList:
+      type: array
+      description: Not paginated — returns every member of the team.
+      items:
+        $ref: '#/components/schemas/TeamMember'
+    ProjectTeamList:
+      type: array
+      description: Not paginated — returns every team granted access to the project.
+      items:
+        $ref: '#/components/schemas/ProjectTeam'
+    InvitationList:
+      type: array
+      description: Not paginated — returns every invitation addressed to the caller.
+      items:
+        $ref: '#/components/schemas/Invitation'
     Repository:
       type: object
       required: [id, projectId, githubRepoId, fullName, installationId, state]
@@ -1393,14 +1961,49 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Report'
-    NotificationList:
+    QueryRequest:
       type: object
-      required: [items]
+      required: [question]
       properties:
-        items:
+        question:
+          type: string
+          maxLength: 2000
+          example: What changed in the auth module last sprint?
+    Citation:
+      type: object
+      required: [id, sourceType]
+      properties:
+        id:
+          type: string
+          description: embeddings.embedding_id or a tree_nodes.node_hash this claim is sourced from
+        sourceType:
+          type: string
+          enum: [code, pr, issue, comment, review, chat]
+    QueryResponse:
+      type: object
+      required: [synthesized, citations]
+      properties:
+        synthesized:
+          type: boolean
+          description: false means NFR-3.2's fallback fired — the LLM call failed, so `context` is the raw retrieved text instead of a generated answer
+        answer:
+          type: string
+          description: Present only when synthesized is true. The wire format here is illustrative — the real endpoint streams this rather than returning it as one JSON string.
+        context:
+          type: string
+          description: Present only when synthesized is false — the raw, unsynthesized retrieval context
+        citations:
           type: array
           items:
-            $ref: '#/components/schemas/Notification'
+            $ref: '#/components/schemas/Citation'
+    NotificationList:
+      type: array
+      description: >
+        Not paginated — returns every notification for the caller. (Not an
+        {items: [...]} envelope, unlike the Paginated* schemas above —
+        NotificationController.findAll returns the array directly.)
+      items:
+        $ref: '#/components/schemas/Notification'
   responses:
     BadRequest:
       description: Bad request
