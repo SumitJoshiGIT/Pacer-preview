@@ -5,6 +5,7 @@ import { sendMail } from '../utils/mailer';
 
 const authBaseUrl = process.env.API_BASE_URL ?? `http://localhost:${process.env.API_PORT ?? 4000}`;
 const authBasePath = '/api/v1/auth';
+const webOrigin = process.env.WEB_ORIGIN ?? `http://localhost:${process.env.WEB_PORT ?? 3000}`;
 
 // apps/web and apps/api are on different registrable domains in production
 // (vercel.app vs onrender.com) — genuinely cross-site, not just cross-port
@@ -33,7 +34,19 @@ export const auth = betterAuth({
   baseURL: authBaseUrl,
   basePath: authBasePath,
   secret: process.env.BETTER_AUTH_SECRET,
-  trustedOrigins: [process.env.WEB_ORIGIN ?? `http://localhost:${process.env.WEB_PORT ?? 3000}`],
+  trustedOrigins: [webOrigin],
+  // Better Auth's own built-in /error page (what OAuth failures redirect to
+  // when a call site doesn't pass its own errorCallbackURL) does a *relative*
+  // redirect to "/" — fine when Better Auth is mounted at an app's root, but
+  // here it's mounted under apps/api at /api/v1/auth while the actual UI
+  // lives on apps/web, a different origin. Left unset, that relative "/"
+  // resolves against the API's own origin, which has no route for it and
+  // 404s instead of showing the user anything. Pointing it at the web app
+  // itself fixes every error path this way (state mismatch, denied consent,
+  // expired session, ...), not just the one that surfaced this.
+  onAPIError: {
+    errorURL: `${webOrigin}/login`,
+  },
   advanced: {
     database: {
       generateId: false,
