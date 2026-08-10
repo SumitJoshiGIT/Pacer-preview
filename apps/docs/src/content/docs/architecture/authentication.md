@@ -74,7 +74,7 @@ sequenceDiagram
   BA-->>FE: redirect back to app + Set-Cookie (session)
 ```
 
-The redirect URI registered on each provider's OAuth app **must** exactly match `{API_BASE_URL}/api/v1/auth/callback/{provider}` — e.g. `http://localhost:4000/api/v1/auth/callback/github` locally, or `https://your-api.onrender.com/api/v1/auth/callback/github` in production. Better Auth derives this itself from `API_BASE_URL` (there's no separate callback URL env var to keep in sync) — but the same URI still has to be registered by hand on the GitHub OAuth App / Google Cloud Console side, since Better Auth has no way to do that for you.
+The redirect URI registered on each provider's OAuth app **must** exactly match `{WEB_ORIGIN}/api/v1/auth/callback/{provider}` — e.g. `http://localhost:3000/api/v1/auth/callback/github` locally, or `https://your-web-app.vercel.app/api/v1/auth/callback/github` in production. That's `apps/web`'s origin, not `apps/api`'s: `apps/web/next.config.ts` proxies `/api/v1/auth/*` through to `apps/api` server-side (see "Configuration" below for why), so from the provider's point of view — and Better Auth's own, since `better-auth.instance.ts` derives its `baseURL` from `WEB_ORIGIN` — that's where these routes live. Better Auth builds this URI itself (there's no separate callback URL env var to keep in sync), but the same URI still has to be registered by hand on the GitHub OAuth App / Google Cloud Console side, since Better Auth has no way to do that for you.
 
 Because `accounts` is keyed on `(provider_id, account_id)` rather than columns on `users`, a person can hold a password *and* a Google link *and* a GitHub link simultaneously — signing in with any of them resolves to the same `users` row by email.
 
@@ -141,11 +141,13 @@ Four tables owned by Better Auth in `infra/postgres/init.sql`, deliberately rena
 | Variable | Used for |
 | --- | --- |
 | `BETTER_AUTH_SECRET` | Signing secret. Generate with `openssl rand -base64 32`. |
-| `GOOGLE_CLIENT_ID` / `GOOGLE_SECRET` | Google OAuth app credentials. Redirect URI is derived from `API_BASE_URL`, not a separate var — see Flow 2 above. |
+| `GOOGLE_CLIENT_ID` / `GOOGLE_SECRET` | Google OAuth app credentials. Redirect URI is derived from `WEB_ORIGIN`, not a separate var — see Flow 2 above. |
 | `GITHUB_CLIENT_ID` / `GITHUB_SECRET` | Credentials for a plain **GitHub OAuth App**, used only for this login flow. Deliberately separate from `GITHUB_APP_ID` / `GITHUB_APP_SECRET` in `apps/api/.env` — those belong to the **GitHub App** used for repository integration ([GitHub Integration](../github-integration/)), an unrelated credential pair issued by a different kind of GitHub application (its client ID has an `Iv23li…` prefix vs. an OAuth App's `Ov23li…`). Mixing the two up is an easy mistake since GitHub Apps can technically also serve OAuth logins — but they're kept as two separate registered apps here so the repository-integration app's permissions and callback stay unrelated to user sign-in. |
-| `API_BASE_URL` | What Better Auth uses to construct its own URLs (callbacks, JWKS) — the single source of truth every callback/webhook URL derives from, so it's the only thing that needs to change between environments. |
-| `WEB_ORIGIN` | Passed to `trustedOrigins` — required for cross-origin cookie/CORS to work from `apps/web`. |
+| `API_BASE_URL` | The API's own real address — used only for `jwksUrl`'s self-fetch (`JwtAuthGuard` verifying a bearer token against Better Auth's own JWKS endpoint), a direct server-to-server call that doesn't go through `apps/web`'s proxy. No longer what Better Auth's public `baseURL` derives from — see `WEB_ORIGIN` below. |
+| `WEB_ORIGIN` | Passed to `trustedOrigins`, and now also what Better Auth's own `baseURL` derives from (OAuth `redirect_uri`, cookie scoping). `apps/web` and `apps/api` are different registrable domains in production (`vercel.app` vs `onrender.com`), which makes any cookie `apps/api` sets directly a cross-site cookie from the browser's perspective — unreliable to keep across an OAuth provider round trip, and worse across a plain `fetch()` afterward (see `.dev/errors-frontend-auth-integration.md` #11 for the live debugging trail). `apps/web/next.config.ts` proxies `/api/v1/auth/*` through to `apps/api` server-side instead, so every cookie Better Auth sets ends up first-party to `apps/web`'s own domain. |
 | `POSTGRES_URL` | `localhost` when running the API locally, `postgres` (the Compose service name) when the API itself runs in a container — see [System Design](../system-design/) and `docker-compose.yml`'s per-service `environment:` override. |
+
+`apps/web`'s own `API_ORIGIN` env var (server-side only, not `NEXT_PUBLIC_`) is the other half of this — it's what `next.config.ts`'s rewrite forwards `/api/v1/auth/*` to. Same value as `apps/api`'s `API_BASE_URL`, kept as a separate var since one is inlined into the client bundle (`NEXT_PUBLIC_API_URL`, still used directly for Bearer-authenticated business routes, which aren't cookie-based and have no need for the proxy) and the other must never be.
 
 ## Frontend integration
 
@@ -156,19 +158,20 @@ Four tables owned by Better Auth in `infra/postgres/init.sql`, deliberately rena
 import { createAuthClient } from "better-auth/react";
 import { magicLinkClient } from "better-auth/client/plugins";
 
-const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
-
 export const authClient = createAuthClient({
-  baseURL: `${apiBaseUrl}/api/v1/auth`,
+  // Relative, not apps/api's absolute URL — resolves against whatever
+  // origin the page itself is served from, and next.config.ts's rewrite
+  // proxies it through to apps/api server-side.
+  baseURL: "/api/v1/auth",
   plugins: [magicLinkClient()],
 });
 ```
 
 - Sign-in/sign-up: `authClient.signIn.email(...)`, `authClient.signIn.social({ provider, callbackURL })` — see `apps/web/components/social-auth-buttons.tsx`, `apps/web/app/login/page.tsx`, `apps/web/app/signup/page.tsx`.
-- `callbackURL` (the post-auth landing page, e.g. `/dashboard`) is built from `window.location.origin` at click time, not an env var — it must be absolute because Better Auth resolves a relative `callbackURL` against the *API's* origin, not the browser's, since the API is what issues the final redirect after the provider round-trip completes.
+- `callbackURL` (the post-auth landing page, e.g. `/dashboard`) is built from `window.location.origin` at click time, not an env var — it must be absolute because Better Auth resolves a relative `callbackURL` against its own `baseURL` (`WEB_ORIGIN`, since the proxy above), not necessarily wherever the browser happened to be when this was called.
 - Magic link: `apps/web/components/magic-link-form.tsx`, via the `magicLinkClient()` plugin above.
 - Linked-provider management: `apps/web/components/settings/connected-accounts-section.tsx`.
-- Calling business routes uses the session→JWT bridge from Flow 3 — `apps/web/lib/api-client.ts`'s `apiFetch` wrapper calls `/token` and attaches the result as `Authorization: Bearer`, caching it in memory (not `localStorage`, to keep it out of reach of an XSS bug) and refetching once on a 401.
+- Calling business routes uses the session→JWT bridge from Flow 3 — `apps/web/lib/api-client.ts`'s `apiFetch` wrapper calls `/token` (also through the same relative-path proxy, since this call carries the session cookie) and attaches the result as `Authorization: Bearer`, caching it in memory (not `localStorage`, to keep it out of reach of an XSS bug) and refetching once on a 401. Every other route `apiFetch` calls goes straight to `NEXT_PUBLIC_API_URL` (apps/api directly), unproxied — Bearer JWTs aren't cookie-based and have nothing to gain from the proxy.
 
 ## Known gotchas
 
@@ -178,7 +181,8 @@ Hard-won during initial setup — worth reading before touching this again:
 - **`localhost` means something different depending on which process is asking.** From your host, `localhost:5432` reaches Postgres via the Docker port publish. From *inside* a container, `localhost` is that container's own loopback — it never reaches Postgres or Redis. `apps/api/.env` defaults to `localhost` (for running the API locally); `docker-compose.yml` overrides `POSTGRES_URL`/`REDIS_URL` to the `postgres`/`redis` service hostnames specifically for the containerized `api`/`worker` services.
 - **Docker Compose's env-file parser is stricter than Node's `dotenv`.** Only `#` is a valid comment marker — `//` silently works in `dotenv` but hard-fails `docker compose up`.
 - **`docker-compose.yml`'s per-service `env_file` must point at that app's real `.env`, not its `.env.example`.** The latter is a tracked template with placeholder values; pointing containers at it means real secrets (like `BETTER_AUTH_SECRET`) never actually reach them.
-- **OAuth redirect URIs are registered externally.** The redirect URI is derived from `API_BASE_URL`, not configured via its own env var (see Configuration above) — but that derived URI still has to be registered by hand on the GitHub OAuth App / Google Cloud Console side whenever `API_BASE_URL` changes (e.g. moving from local dev to a real deployment).
+- **OAuth redirect URIs are registered externally.** The redirect URI is derived from `WEB_ORIGIN`, not configured via its own env var (see Configuration above) — but that derived URI still has to be registered by hand on the GitHub OAuth App / Google Cloud Console side whenever `WEB_ORIGIN` changes (e.g. moving from local dev to a real deployment).
+- **Cross-site cookies between `apps/web` and `apps/api` don't reliably survive in production**, even with `SameSite=None; Secure` set correctly — verified live: the cookie is set correctly by `apps/api` and replaying it by hand against `/callback` works, but a real browser click still throws `state_mismatch`, and (separately) a real session cookie set at the end of a successful callback still doesn't survive a later `fetch("/token")` from `apps/web`. `apps/web/next.config.ts`'s rewrite sidesteps the whole problem by making every Better Auth cookie first-party to `apps/web`'s own domain instead. Full debugging trail: `.dev/errors-frontend-auth-integration.md` #10–#11.
 
 ## Related docs
 

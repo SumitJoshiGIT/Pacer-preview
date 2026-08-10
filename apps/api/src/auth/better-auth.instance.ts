@@ -3,25 +3,43 @@ import { bearer, jwt, magicLink } from 'better-auth/plugins';
 import { pool } from '../database/pool';
 import { sendMail } from '../utils/mailer';
 
-const authBaseUrl = process.env.API_BASE_URL ?? `http://localhost:${process.env.API_PORT ?? 4000}`;
 const authBasePath = '/api/v1/auth';
 const webOrigin = process.env.WEB_ORIGIN ?? `http://localhost:${process.env.WEB_PORT ?? 3000}`;
 
-// apps/web and apps/api are on different registrable domains in production
-// (vercel.app vs onrender.com) — genuinely cross-site, not just cross-port
-// like local dev's two localhost origins (which the SameSite spec treats as
-// same-site regardless of port). authClient.signIn.social()/magicLink() call
-// this API cross-origin via fetch before the browser ever navigates here, so
-// the state/PKCE cookies Better Auth sets on that response need
-// SameSite=None to survive the round trip to the OAuth provider and back —
-// otherwise the callback fails with a state mismatch. SameSite=None requires
-// Secure, which requires HTTPS, hence gating on authBaseUrl's protocol
-// rather than unconditionally enabling it (would break local http dev).
+// The real address this process is reachable at — used only for the
+// self-fetch JwtAuthGuard makes against jwksUrl below, a direct
+// server-to-server call with no reason to go through apps/web's proxy.
+const internalApiUrl = process.env.API_BASE_URL ?? `http://localhost:${process.env.API_PORT ?? 4000}`;
+
+// Better Auth's own understanding of its *public* address — what it uses to
+// build the OAuth redirect_uri sent to GitHub/Google and to stamp cookies.
+// Deliberately apps/web's origin, not apps/api's: apps/web's next.config.ts
+// proxies /api/v1/auth/* through to this API server-side, so from the
+// browser's (and GitHub's/Google's) point of view, that's where these
+// routes actually live. Routing the public-facing address through apps/web
+// instead of apps/api directly keeps every cookie Better Auth sets
+// first-party to one domain, instead of a cross-site cookie apps/api would
+// otherwise need the browser to keep across the OAuth provider round trip —
+// unreliable in practice, see .dev/errors-frontend-auth-integration.md #11.
+// The GitHub/Google OAuth Apps' registered callback URLs must point here
+// accordingly (apps/web's domain), not at apps/api's own onrender.com
+// address.
+const authBaseUrl = webOrigin;
+
+// Now that every browser-facing request round-trips through apps/web's own
+// origin (see authBaseUrl above), Better Auth's cookies are same-site by
+// construction and SameSite=Lax would already survive the OAuth redirect
+// back (Lax explicitly allows top-level cross-site GET navigations, which
+// is exactly what that redirect is). This SameSite=None override predates
+// the proxy and is no longer load-bearing, but it's also not harmful — None
+// is a strict superset of when a cookie gets sent — so it's left in place
+// rather than touched mid-incident; safe to fold back to Better Auth's
+// plain defaults in a later, non-urgent pass.
 const isCrossSiteDeployment = authBaseUrl.startsWith('https://');
 
 // The jwt() plugin below exposes key rotation-aware public keys here —
 // JwtAuthGuard verifies bearer tokens against this, not a shared secret.
-export const jwksUrl = `${authBaseUrl}${authBasePath}/jwks`;
+export const jwksUrl = `${internalApiUrl}${authBasePath}/jwks`;
 
 /**
  * Owns the users/sessions/accounts/verifications tables in infra/postgres/init.sql.
