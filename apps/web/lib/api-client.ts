@@ -10,7 +10,12 @@ const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:4000";
 let cachedToken: string | null = null;
 
 async function fetchToken(): Promise<string> {
-  const res = await fetch(`${API_BASE}/api/v1/auth/token`, {
+  // Relative, not `${API_BASE}/...`: this call carries the session cookie,
+  // so it goes through next.config.ts's rewrite instead of apps/api
+  // directly — same reasoning as auth-client.ts's baseURL. Every other
+  // fetch in this file uses API_BASE unchanged, since Bearer JWTs aren't
+  // cookie-based and have no need for the proxy.
+  const res = await fetch(`/api/v1/auth/token`, {
     credentials: "include",
   });
   if (!res.ok) {
