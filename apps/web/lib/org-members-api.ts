@@ -9,11 +9,6 @@ export interface OrgMember {
   joinedAt?: string;
 }
 
-export interface AddOrgMemberInput {
-  userId: string;
-  role: OrgRole;
-}
-
 export interface UpdateOrgMemberInput {
   role: OrgRole;
 }
@@ -29,16 +24,8 @@ export async function listOrgMembers(orgId: string): Promise<OrgMember[]> {
   return body.data;
 }
 
-export async function addOrgMember(orgId: string, input: AddOrgMemberInput): Promise<OrgMember> {
-  const res = await apiFetch(`/api/v1/orgs/${orgId}/members`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  await throwIfNotOk(res);
-  const body = (await res.json()) as { data: OrgMember };
-  return body.data;
-}
+// No addOrgMember here anymore — membership is only granted by accepting an
+// invitation (see invitations-api.ts's createOrgInvitation + acceptInvitation).
 
 export async function updateOrgMemberRole(
   orgId: string,

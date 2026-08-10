@@ -19,3 +19,15 @@ export interface ProjectMember {
   role: string;
   addedAt?: string;
 }
+
+// Grants an entire team one role on a project — every member of teamId
+// inherits it. Kept as a separate list from ProjectMember above, never
+// flattened together: the UI shows "Teams" and "Members" as two distinct
+// sections so it's always clear whether access came from a team grant or a
+// direct/individual invite.
+export interface ProjectTeam {
+  projectId: string;
+  teamId: string;
+  role: string;
+  addedAt?: string;
+}

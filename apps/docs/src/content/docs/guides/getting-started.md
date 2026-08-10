@@ -39,10 +39,10 @@ Fill in real values in each. These `.env` files are gitignored — `docker-compo
 ## 3. Start infrastructure
 
 ```bash
-docker compose up --build
+docker compose up -d postgres redis
 ```
 
-Leave this terminal running. It brings up Postgres (with init SQL) and Redis for queues.
+Brings up Postgres (with init SQL) and Redis for queues, detached. Name the services explicitly — a bare `docker compose up` also builds and starts `api`/`worker`/`web` from their own Dockerfiles, which then compete with step 4's `pnpm dev` processes for the same ports. `--build` isn't needed here either: `postgres`/`redis` use prebuilt images, not a local Dockerfile.
 
 ## 4. Start application services
 

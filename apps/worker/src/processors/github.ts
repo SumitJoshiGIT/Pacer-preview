@@ -97,6 +97,9 @@ async function processPullRequestEvent(job: GithubIngestionJob): Promise<void> {
         nodeHash: job.deliveryId,
         sourceType: "pr"
       }),
+      // TODO(repo-uuid-resolution): repositoryFullName, not the repositories.id
+      // UUID the schema expects — see EmbeddingInput.repoId's own TODO.
+      repoId: job.repositoryFullName ?? "unknown",
       sourceType: "pr",
       metadata: { repo: job.repositoryFullName, pr: job.entityId, action: job.action },
       text: `${title}\n\n${body}`
@@ -124,8 +127,13 @@ async function processIssueLikeEvent(job: GithubIngestionJob): Promise<void> {
         nodeHash: job.deliveryId,
         sourceType
       }),
+      // TODO(repo-uuid-resolution): see EmbeddingInput.repoId's own TODO.
+      repoId: job.repositoryFullName ?? "unknown",
       sourceType,
       metadata: { repo: job.repositoryFullName, eventType: job.eventType, action: job.action, entityId: job.entityId }
+      // NOTE: no `text` here — this call site has never gathered the
+      // issue/comment/review body (pre-existing gap, not introduced by this
+      // pass). upsert() will skip-and-warn on it rather than fail the batch.
     }
   ]);
 }

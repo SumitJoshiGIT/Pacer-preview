@@ -18,7 +18,6 @@ import {
 import { OrganizationsTable } from "./organizations-table";
 import { OrganizationFormDialog } from "./organization-form-dialog";
 import { DeleteOrgAlertDialog } from "./delete-org-alert-dialog";
-import { OrgMembersDialog } from "./org-members-dialog";
 
 const PAGE_LIMIT = 20;
 
@@ -33,7 +32,6 @@ export function OrganizationsSection() {
   const [createOpen, setCreateOpen] = useState(false);
   const [editingOrg, setEditingOrg] = useState<Org | null>(null);
   const [deletingOrg, setDeletingOrg] = useState<Org | null>(null);
-  const [membersOrg, setMembersOrg] = useState<Org | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
@@ -117,7 +115,6 @@ export function OrganizationsSection() {
           setDeleteError(null);
           setDeletingOrg(org);
         }}
-        onManageMembers={(org) => setMembersOrg(org)}
       />
 
       {total > PAGE_LIMIT && (
@@ -177,8 +174,6 @@ export function OrganizationsSection() {
         isDeleting={deleteMutation.isPending}
         error={deleteError}
       />
-
-      <OrgMembersDialog org={membersOrg} onOpenChange={(open) => !open && setMembersOrg(null)} />
     </div>
   );
 }

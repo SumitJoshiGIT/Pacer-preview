@@ -7,11 +7,6 @@ export interface ProjectMember {
   addedAt?: string;
 }
 
-export interface AddProjectMemberInput {
-  userId: string;
-  role: string;
-}
-
 export interface UpdateProjectMemberInput {
   role: string;
 }
@@ -32,16 +27,8 @@ export async function listProjectMembers(projectId: string): Promise<ProjectMemb
   return body.data;
 }
 
-export async function addProjectMember(projectId: string, input: AddProjectMemberInput): Promise<ProjectMember> {
-  const res = await apiFetch(`/api/v1/projects/${projectId}/members`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input),
-  });
-  await throwIfNotOk(res);
-  const body = (await res.json()) as { data: ProjectMember };
-  return body.data;
-}
+// No addProjectMember here anymore — adding an individual (org member or
+// not) is invitations-api.ts's createProjectInvitation + acceptInvitation.
 
 export async function updateProjectMemberRole(
   projectId: string,

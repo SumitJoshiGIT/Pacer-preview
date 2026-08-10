@@ -33,6 +33,10 @@ export async function processSlackEvent(job: IngestionJob): Promise<void> {
         nodeHash: job.deliveryId,
         sourceType: "chat"
       }),
+      // Same repo-uuid-resolution gap as processors/github.ts: tenantId
+      // isn't a repositories.id UUID either. This call site is unreachable
+      // today anyway (stripPii() above always throws), so it isn't hit.
+      repoId: job.tenantId,
       sourceType: "chat",
       metadata: { tenantId: job.tenantId, eventType: job.eventType },
       text: cleanText

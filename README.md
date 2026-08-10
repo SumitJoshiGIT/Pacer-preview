@@ -67,8 +67,12 @@ cp apps/api/.env.example apps/api/.env
 cp apps/web/.env.example apps/web/.env
 cp apps/worker/.env.example apps/worker/.env
 
-# 3. Start Postgres + Redis
-docker compose up --build
+# 3. Start Postgres + Redis (infra only — name the services explicitly, or
+#    a bare `docker compose up` also builds/starts api/worker/web from their
+#    Dockerfiles, which then fight step 4's pnpm dev processes for the same
+#    ports). --build isn't needed here either: these two use prebuilt
+#    images, not a local Dockerfile.
+docker compose up -d postgres redis
 
 # 4. Run services (separate terminals)
 pnpm run dev:api

@@ -33,4 +33,18 @@ export default tseslint.config(
       "prettier/prettier": ["error", { endOfLine: "auto" }],
     },
   },
+  {
+    // Test files legitimately destructure jest.fn()'s .mock.calls (typed
+    // any[][] without hand-writing a matching generic for every mocked
+    // signature) — same spirit as no-explicit-any being off above, applied
+    // to the rest of the no-unsafe-* family for *.spec.ts specifically,
+    // rather than production code.
+    files: ['**/*.spec.ts'],
+    rules: {
+      '@typescript-eslint/no-unsafe-assignment': 'off',
+      '@typescript-eslint/no-unsafe-member-access': 'off',
+      '@typescript-eslint/no-unsafe-return': 'off',
+      '@typescript-eslint/no-unsafe-call': 'off',
+    },
+  },
 );

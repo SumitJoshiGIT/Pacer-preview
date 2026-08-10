@@ -307,10 +307,12 @@ CREATE TABLE embeddings (
   repo_id UUID NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
   source_type TEXT NOT NULL,         -- 'code' | 'pr' | 'issue' | 'comment' | 'review' | 'chat'
   metadata JSONB NOT NULL,           -- repo, commit_sha, path, symbol, author
-  vector VECTOR(1536) NOT NULL
+  vector VECTOR(1024) NOT NULL
 );
 CREATE INDEX embeddings_ivfflat ON embeddings USING ivfflat (vector vector_cosine_ops);
 ```
+
+1024, not the 1536 this section originally specified — matches `voyage-code-3`'s own default output dimension (the embedding provider this design settled on) and stays well under pgvector's practical per-index dimension ceiling. See [Vector DB & LLM Integration](../llm-integration/) §1 for the provider decision and rationale in full.
 
 ### Billing
 
@@ -432,10 +434,11 @@ flowchart LR
   VEC --> MERGE[Merge + rank]
   GRAPH --> MERGE
   MERGE --> CITE[Attach citations:<br/>repo, path, commit_sha, message/PR link]
-  CITE --> OUT[Response to dashboard or bot]
+  CITE --> SYNTH[Claude synthesis, streamed<br/>NFR-3.2 fallback on LLM failure]
+  SYNTH --> OUT[Response to dashboard or bot]
 ```
 
-Both the dashboard (FR-3.1–3.3) and the bot (FR-4.1) call the same `retrieval` module: graph-only queries for structural views (ownership, blast radius), hybrid graph+vector for the bot's "why does X do Y" questions, always returning `embedding_id`/`node_hash` provenance so the caller can render a citation link back to GitHub/Slack. NFR-1.1/1.2 (dashboard < 1.5s, bot first token < 1.2s) push graph queries onto indexed columns (`entities_by_hash`, `embeddings_ivfflat`) rather than full scans, and cap vector `LIMIT` to keep p95 bounded — see NFR-3.2's cached-retrieval fallback in §14.
+Both the dashboard (FR-3.1–3.3) and the bot (FR-4.1) call the same `retrieval` module: graph-only queries for structural views (ownership, blast radius) skip `SYNTH` entirely, while hybrid graph+vector queries for the bot's "why does X do Y" questions (FR-4.1) route through it — an LLM call that turns merged, cited chunks into an actual answer, not just a ranked list, per the RAG definition in [requirements.md](../requirements/)'s glossary. Always returns `embedding_id`/`node_hash` provenance so the caller can render a citation link back to GitHub/Slack, synthesized or not. NFR-1.1/1.2 (dashboard < 1.5s, bot first token < 1.2s) push graph queries onto indexed columns (`entities_by_hash`, `embeddings_ivfflat`) rather than full scans, cap vector `LIMIT` to keep p95 bounded, and require `SYNTH` itself to stream rather than block — see [Vector DB & LLM Integration](../llm-integration/) §2–§3 for the provider/model choice and the full sequence diagram, and NFR-3.2's cached-retrieval fallback in §14 below (also detailed there §5).
 
 ## Step 10 — Reports & docs review queue
 
@@ -530,6 +533,7 @@ Concrete, in the order the [final-report.md 12-week plan](../final-report/#12-we
 6. **RLS policies** — add alongside the DB wiring in step 1, not after; retrofitting RLS onto a populated table is riskier than starting with it.
 7. **Object storage** — add a service (S3-compatible) and wire `files`, `reports`, and `payload_ref` to it instead of leaving `object_key` fields unpopulated.
 8. **`/orgs/*` in `openapi.yaml`** — the routes exist in code (`src/org/`) but aren't in the contract; add them so the spec stays the source of truth per `STRUCTURE.md`'s own convention.
+9. **Embeddings/LLM integration** — worker Postgres pool (the worker has no `pg` dependency or client at all today), a real `EmbeddingPipeline`, repository-UUID resolution for `embeddings.repo_id` (same pre-existing gap `GraphStore` already has, called out in `infra/postgres/init.sql`'s own comments), the `retrieval` module's real implementation, and the docs-generation queue/processor. Full detail, provider choice, and build order in [Vector DB & LLM Integration](../llm-integration/) §7.
 
 ## Step 17 — Future architecture directions (not yet designed)
 
@@ -560,10 +564,34 @@ multi-tenant `orgs`/RBAC model in Step 4 and Step 7, licensing/deployment story 
 the companion app itself. None of this should be inferred or designed from this
 paragraph alone — treat it as a flag that the idea exists, not a spec.
 
+### Bring-your-own-model (BYOM)
+
+Two distinct things, worth not conflating (see [Vector DB & LLM Integration](../llm-integration/) §6 for
+the full version):
+
+**Built**: operator-level provider switching. `packages/shared/src/llm/` ships four
+generation providers (Claude, Gemini, OpenAI, DeepSeek) behind one dispatcher, selected
+via `RETRIEVAL_PROVIDER`/`DOCS_GENERATION_PROVIDER` env vars — whoever deploys Aether
+picks which provider(s) the whole instance bills to, as a cost/performance lever. This
+was built this pass in direct response to a cost concern with the original single-
+provider (Claude-only) design, not speculative scope.
+
+**Still not designed or scheduled**: per-tenant BYOM — an individual *client* of a
+deployed Aether instance supplying their **own** API key so their usage bills to their
+account instead of the platform's, same underlying motivation as BYOD above (cost/
+data-sovereignty) but for the LLM/embedding call path instead of the data store. That's
+a materially bigger feature (per-tenant credential storage, routing by tenant rather
+than by process-wide env var) and remains genuinely uncommitted. What the
+provider-switching work above happens to preserve for it: every provider client's
+public functions return plain, provider-agnostic shapes rather than leaking SDK types
+into callers, so extending the dispatcher to route by tenant ID instead of env var
+wouldn't require touching any call site.
+
 ## Related docs
 
 - [Software Requirements](../requirements/)
 - [GitHub Integration](../github-integration/)
+- [Vector DB & LLM Integration](../llm-integration/) — embedding provider, generation model choice, the RAG bot flow, docs generation, NFR-3.2's failure contract
 - [Repository Structure](../repository-structure/)
 - [Final Project Report](../final-report/)
 - [`apps/api/STRUCTURE.md`](https://github.com/SumitJoshiGIT/Final-Year-Major-Project/blob/main/apps/api/STRUCTURE.md) — module-by-module detail for the control plane this design extends

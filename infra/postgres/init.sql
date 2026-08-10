@@ -80,12 +80,21 @@ CREATE TABLE IF NOT EXISTS orgs (
 -- (org_members.user_id, projects.owner_id, tasks.assignee_id, notifications.user_id)
 -- already expects — Better Auth's own default id generator produces plain
 -- strings, not UUIDs, which would otherwise break those foreign keys.
+-- handle: short unique human-friendly id (e.g. "sumit-joshi"), distinct from
+-- the UUID `id` and from `email` — the one users search each other by.
+-- Auto-generated at signup for every provider (OAuth/magic-link/password) by
+-- a databaseHooks.user.create.before hook in better-auth.instance.ts, since
+-- Better Auth's own username plugin only sets a value when one is already in
+-- the signup payload, which never happens for OAuth/magic-link. Nullable at
+-- the column level only because it's populated by that hook rather than a
+-- NOT NULL default — every row in practice has one.
 CREATE TABLE IF NOT EXISTS users (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   name TEXT NOT NULL,
   email TEXT NOT NULL UNIQUE,
   email_verified BOOLEAN NOT NULL DEFAULT false,
   image TEXT,
+  handle TEXT UNIQUE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
@@ -153,6 +162,31 @@ CREATE TABLE IF NOT EXISTS org_members (
   PRIMARY KEY (org_id, user_id)
 );
 
+-- Named grouping of org members (e.g. "Backend", "Design") — org-scoped, not
+-- a permission concept on its own. Permission comes from project_teams below
+-- (granting a team a role on a specific project) or from org_members (org
+-- role); a team just organizes people.
+CREATE TABLE IF NOT EXISTS teams (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  description TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (org_id, name)
+);
+
+-- A team member must already be an org_member of the team's org — enforced
+-- in TeamService, not a DB constraint, same pattern as project_members
+-- below. No per-member role: a team's project-facing role comes from
+-- project_teams, uniform across every member of that team.
+CREATE TABLE IF NOT EXISTS team_members (
+  team_id UUID NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (team_id, user_id)
+);
+
 CREATE TABLE IF NOT EXISTS projects (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   org_id UUID NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
@@ -176,6 +210,23 @@ CREATE TABLE IF NOT EXISTS project_members (
   role TEXT NOT NULL CHECK (char_length(role) BETWEEN 1 AND 64),
   added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (project_id, user_id)
+);
+
+-- Grants an entire team one role on a project — every current team_members
+-- row for team_id inherits it. Deliberately a live grant, not a copy: who
+-- has access via a team is computed by joining team_members at read time
+-- (ProjectService), so it stays correct as the team's roster changes rather
+-- than drifting out of sync with a materialized snapshot. A project's
+-- "who has access" view is always project_members (direct/individual, see
+-- above) UNION this, shown as two separate lists — never silently
+-- flattened — so it's always clear whether access came from an individual
+-- invite or a team grant.
+CREATE TABLE IF NOT EXISTS project_teams (
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  team_id UUID NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (char_length(role) BETWEEN 1 AND 64),
+  added_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (project_id, team_id)
 );
 
 CREATE TABLE IF NOT EXISTS tasks (
@@ -210,10 +261,46 @@ CREATE TABLE IF NOT EXISTS reports (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- One generic invitation flow for both scopes, not two: "join this org" and
+-- "join this project directly" (including someone who isn't an org member
+-- at all) share the same create/accept/decline machinery — see
+-- InvitationService. role is org_role text for scope='org', free text for
+-- scope='project' (validated in DTOs, same split as org_members.role vs
+-- project_members.role above — a CHECK can't express "valid enum, but only
+-- when scope=org" cleanly, so it's app-layer validated like everything else
+-- in this schema that already does that).
+CREATE TYPE invitation_scope AS ENUM ('org', 'project');
+CREATE TYPE invitation_status AS ENUM ('pending', 'accepted', 'declined', 'revoked');
+
+CREATE TABLE IF NOT EXISTS invitations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  scope invitation_scope NOT NULL,
+  org_id UUID NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  project_id UUID REFERENCES projects(id) ON DELETE CASCADE, -- set iff scope = 'project'
+  invited_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  invited_by_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  role TEXT NOT NULL,
+  status invitation_status NOT NULL DEFAULT 'pending',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  responded_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS invitations_by_invitee ON invitations (invited_user_id, status);
+-- One pending invite per (org, invitee) / (project, invitee) at a time —
+-- accepting/declining/revoking frees the slot for a fresh invite later.
+CREATE UNIQUE INDEX IF NOT EXISTS invitations_unique_pending_org
+  ON invitations (org_id, invited_user_id) WHERE scope = 'org' AND status = 'pending';
+CREATE UNIQUE INDEX IF NOT EXISTS invitations_unique_pending_project
+  ON invitations (project_id, invited_user_id) WHERE scope = 'project' AND status = 'pending';
+
 CREATE TABLE IF NOT EXISTS notifications (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   org_id UUID NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  -- 'invitation' rows carry invitation_id and are rendered with Accept/
+  -- Decline in the inbox; 'info' rows (the only kind before this feature)
+  -- are plain FYI, no action attached.
+  type TEXT NOT NULL DEFAULT 'info' CHECK (type IN ('info', 'invitation')),
+  invitation_id UUID REFERENCES invitations(id) ON DELETE CASCADE,
   title TEXT NOT NULL,
   message TEXT NOT NULL,
   read BOOLEAN NOT NULL DEFAULT false,
@@ -299,7 +386,7 @@ CREATE TABLE IF NOT EXISTS embeddings (
   repo_id UUID NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
   source_type TEXT NOT NULL,          -- 'code' | 'pr' | 'issue' | 'comment' | 'review' | 'chat'
   metadata JSONB NOT NULL,            -- repo, commit_sha, path, symbol, author
-  vector VECTOR(1536) NOT NULL
+  vector VECTOR(1024) NOT NULL        -- voyage-code-3 output dim, see docs/architecture/llm-integration.md §1
 );
 CREATE INDEX IF NOT EXISTS embeddings_ivfflat ON embeddings USING ivfflat (vector vector_cosine_ops);
 

@@ -11,7 +11,7 @@ COPY packages/shared/package.json packages/shared/package.json
 RUN pnpm install --frozen-lockfile
 
 COPY . .
-RUN pnpm --filter @aetherintel/worker build
+RUN pnpm --filter @aetherintel/shared build && pnpm --filter @aetherintel/worker build
 
 WORKDIR /app/apps/worker
 CMD ["node", "dist/index.js"]

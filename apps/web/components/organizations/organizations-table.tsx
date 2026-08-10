@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Pencil, Trash2, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -21,7 +22,6 @@ interface OrganizationsTableProps {
   onCreate: () => void;
   onEdit: (org: Org) => void;
   onDelete: (org: Org) => void;
-  onManageMembers: (org: Org) => void;
 }
 
 function formatDate(value?: string): string {
@@ -38,7 +38,6 @@ export function OrganizationsTable({
   onCreate,
   onEdit,
   onDelete,
-  onManageMembers,
 }: OrganizationsTableProps) {
   if (isError) {
     return (
@@ -86,17 +85,18 @@ export function OrganizationsTable({
         <TableBody>
           {orgs.map((org) => (
             <TableRow key={org.id}>
-              <TableCell className="font-medium">{org.name}</TableCell>
+              <TableCell className="font-medium">
+                <Link href={`/dashboard/organizations/${org.id}`} className="hover:underline">
+                  {org.name}
+                </Link>
+              </TableCell>
               <TableCell className="font-mono text-xs text-muted-foreground">{org.slug}</TableCell>
               <TableCell className="text-muted-foreground">{formatDate(org.createdAt)}</TableCell>
               <TableCell className="text-right">
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => onManageMembers(org)}
-                  aria-label={`Manage members of ${org.name}`}
-                >
-                  <Users className="size-4" />
+                <Button variant="ghost" size="icon-sm" asChild aria-label={`Open ${org.name}`}>
+                  <Link href={`/dashboard/organizations/${org.id}`}>
+                    <Users className="size-4" />
+                  </Link>
                 </Button>
                 <Button variant="ghost" size="icon-sm" onClick={() => onEdit(org)} aria-label={`Edit ${org.name}`}>
                   <Pencil className="size-4" />

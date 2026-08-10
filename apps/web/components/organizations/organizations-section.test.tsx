@@ -14,11 +14,6 @@ vi.mock("@/lib/orgs-api", async () => {
   return { ...actual, listOrgs, createOrg, updateOrg, deleteOrg };
 });
 
-// OrgMembersDialog (rendered unconditionally by the section) pulls in the real
-// users picker; stub it out so this file stays focused on org CRUD and never
-// makes a real network call.
-vi.mock("@/lib/use-users-picker", () => ({ useUsersPicker: () => ({ data: undefined, isLoading: false }) }));
-
 import { OrganizationsSection } from "./organizations-section";
 
 const org = { id: "org-1", name: "Acme", slug: "acme", createdAt: "2026-01-15T00:00:00.000Z" };

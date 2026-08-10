@@ -48,7 +48,10 @@ services:
     env_file:
       - apps/worker/.env
     environment:
-      # Same reasoning as api's POSTGRES_URL override above, for redis.
+      # Same reasoning as api's POSTGRES_URL override above, for both vars
+      # here — apps/worker/.env's localhost:5433 is the host-side port for
+      # native `pnpm dev:worker`, meaningless inside this container network.
+      POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/aetherintel
       REDIS_URL: redis://redis:6379
     depends_on:
       - redis
@@ -60,6 +63,18 @@ services:
       dockerfile: apps/web/Dockerfile
     env_file:
       - apps/web/.env
+    environment:
+      # Overrides apps/web/.env's localhost-based default. next.config.ts's
+      # rewrite (server-side, runs inside this container) proxies
+      # /api/v1/auth/* to API_ORIGIN — "localhost:4000" inside this
+      # container is itself, not the api container, so it has to be the
+      # api service's hostname on the compose network instead. Same
+      # reasoning as api's POSTGRES_URL / worker's REDIS_URL overrides
+      # above. NEXT_PUBLIC_API_URL is left alone — that one is inlined into
+      # the browser bundle at build time, and the browser runs on the host,
+      # where apps/web/.env's localhost:4000 correctly reaches api's
+      # published port.
+      API_ORIGIN: http://api:4000
     depends_on:
       - api
     ports:
