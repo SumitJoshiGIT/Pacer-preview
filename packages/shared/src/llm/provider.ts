@@ -1,7 +1,3 @@
-import * as claude from "./claude-client.js";
-import * as gemini from "./gemini-client.js";
-import * as openai from "./openai-client.js";
-import * as deepseek from "./deepseek-client.js";
 import type {
   SynthesizeAnswerInput,
   SynthesizeAnswerResult,
@@ -23,7 +19,20 @@ interface ProviderClient {
   generateDocsSynthesis(input: GenerateDocsSynthesisInput): Promise<GenerateDocsSynthesisResult>;
 }
 
-const PROVIDERS: Record<LlmProviderName, ProviderClient> = { claude, gemini, openai, deepseek };
+// Dynamic import() thunks, not a static `import * as X from "./x-client.js"`
+// map — each provider's client module (and therefore its SDK's full
+// dependency tree: @anthropic-ai/sdk / @google/genai / openai) is only
+// loaded into memory the first time THAT provider is actually dispatched
+// to below, not unconditionally on every apps/api boot. This matters
+// because RetrievalModule (and therefore this file) loads on every boot
+// regardless of which single provider is actually configured — see the
+// Render OOM investigation this fixed.
+const PROVIDER_LOADERS: Record<LlmProviderName, () => Promise<ProviderClient>> = {
+  claude: () => import("./claude-client.js"),
+  gemini: () => import("./gemini-client.js"),
+  openai: () => import("./openai-client.js"),
+  deepseek: () => import("./deepseek-client.js")
+};
 
 function resolveProvider(envVar: string, fallback: LlmProviderName): LlmProviderName {
   const value = process.env[envVar];
@@ -52,10 +61,12 @@ function resolveProvider(envVar: string, fallback: LlmProviderName): LlmProvider
  */
 export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<SynthesizeAnswerResult> {
   const provider = resolveProvider("RETRIEVAL_PROVIDER", "gemini");
-  return PROVIDERS[provider].synthesizeAnswer(input);
+  const client = await PROVIDER_LOADERS[provider]();
+  return client.synthesizeAnswer(input);
 }
 
 export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput): Promise<GenerateDocsSynthesisResult> {
   const provider = resolveProvider("DOCS_GENERATION_PROVIDER", "claude");
-  return PROVIDERS[provider].generateDocsSynthesis(input);
+  const client = await PROVIDER_LOADERS[provider]();
+  return client.generateDocsSynthesis(input);
 }

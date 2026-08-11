@@ -1,4 +1,4 @@
-import { GoogleGenAI, ApiError } from "@google/genai";
+import type { GoogleGenAI, ApiError } from "@google/genai";
 import {
   DEFAULT_CITATION_INSTRUCTIONS,
   runWithFallback,
@@ -9,14 +9,17 @@ import {
 } from "./shared.js";
 
 let client: GoogleGenAI | undefined;
+let ApiErrorCtor: typeof ApiError | undefined;
 
-function getGeminiClient(): GoogleGenAI {
+async function getGeminiClient(): Promise<GoogleGenAI> {
   if (!client) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       throw new Error("GEMINI_API_KEY is not configured");
     }
-    client = new GoogleGenAI({ apiKey });
+    const mod = await import("@google/genai");
+    ApiErrorCtor = mod.ApiError;
+    client = new mod.GoogleGenAI({ apiKey });
   }
   return client;
 }
@@ -40,7 +43,7 @@ function getDocsGenerationModel(): string {
 }
 
 function isGeminiError(err: unknown): boolean {
-  return err instanceof ApiError;
+  return ApiErrorCtor !== undefined && err instanceof ApiErrorCtor;
 }
 
 async function* textDeltasFrom(stream: AsyncIterable<{ text?: string }>): AsyncIterable<string> {
@@ -64,7 +67,8 @@ async function* textDeltasFrom(stream: AsyncIterable<{ text?: string }>): AsyncI
  */
 export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<SynthesizeAnswerResult> {
   const result = await runWithFallback(async () => {
-    const stream = await getGeminiClient().models.generateContentStream({
+    const gemini = await getGeminiClient();
+    const stream = await gemini.models.generateContentStream({
       model: getRetrievalModel(),
       contents: `${input.context}\n\nQuestion: ${input.question}`,
       config: {
@@ -83,7 +87,8 @@ export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<Sy
 
 export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput): Promise<GenerateDocsSynthesisResult> {
   const result = await runWithFallback(async () => {
-    const response = await getGeminiClient().models.generateContent({
+    const gemini = await getGeminiClient();
+    const response = await gemini.models.generateContent({
       model: getDocsGenerationModel(),
       contents: `${input.prompt}\n\nContext:\n${input.context}`,
       config: { maxOutputTokens: 4096 }
