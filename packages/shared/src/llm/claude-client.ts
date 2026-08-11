@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import type Anthropic from "@anthropic-ai/sdk";
 import {
   DEFAULT_CITATION_INSTRUCTIONS,
   runWithFallback,
@@ -13,10 +13,19 @@ import {
 // process start, and constructing this at import time risks capturing an
 // undefined key before dotenv has run.
 let client: Anthropic | undefined;
+// Cached alongside `client`, set together in the same branch below, so
+// there's no window where `client` exists but this doesn't: isClaudeError()
+// (called synchronously from runWithFallback's catch block) needs the
+// SDK's own error class for `instanceof`, without re-importing — the SDK
+// import itself is now dynamic (see getClaudeClient()) so this class
+// reference isn't available as a static top-level binding anymore.
+let AnthropicCtor: typeof Anthropic | undefined;
 
-function getClaudeClient(): Anthropic {
+async function getClaudeClient(): Promise<Anthropic> {
   if (!client) {
-    client = new Anthropic();
+    const mod = await import("@anthropic-ai/sdk");
+    AnthropicCtor = mod.default;
+    client = new mod.default();
   }
   return client;
 }
@@ -36,8 +45,13 @@ function getDocsGenerationModel(): string {
   return process.env.CLAUDE_DOCS_GENERATION_MODEL ?? "claude-opus-5";
 }
 
+// AnthropicCtor is only unset here if getClaudeClient() never got as far as
+// resolving — e.g. the dynamic import() itself failed. In that case the
+// thrown error isn't an Anthropic.APIError anyway, so returning false
+// (causing runWithFallback to rethrow rather than swallow it as
+// "llm_unavailable") is the correct behavior, not just a fallback guard.
 function isClaudeError(err: unknown): boolean {
-  return err instanceof Anthropic.APIError;
+  return AnthropicCtor !== undefined && err instanceof AnthropicCtor.APIError;
 }
 
 // Typed against MessageStreamEvent (re-exported off Anthropic) rather than
@@ -68,7 +82,8 @@ async function* textDeltasFrom(stream: AsyncIterable<Anthropic.MessageStreamEven
  */
 export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<SynthesizeAnswerResult> {
   const result = await runWithFallback(async () => {
-    const stream = getClaudeClient().messages.stream({
+    const anthropic = await getClaudeClient();
+    const stream = anthropic.messages.stream({
       model: getRetrievalModel(),
       max_tokens: 1024,
       output_config: { effort: "low" },
@@ -103,7 +118,8 @@ export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<Sy
  */
 export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput): Promise<GenerateDocsSynthesisResult> {
   const result = await runWithFallback(async () => {
-    const response = await getClaudeClient().messages.create({
+    const anthropic = await getClaudeClient();
+    const response = await anthropic.messages.create({
       model: getDocsGenerationModel(),
       max_tokens: 4096,
       output_config: { effort: "high" },

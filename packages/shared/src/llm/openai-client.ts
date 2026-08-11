@@ -1,4 +1,5 @@
-import OpenAI, { APIError } from "openai";
+import type OpenAI from "openai";
+import type { APIError } from "openai";
 import {
   DEFAULT_CITATION_INSTRUCTIONS,
   runWithFallback,
@@ -9,14 +10,17 @@ import {
 } from "./shared.js";
 
 let client: OpenAI | undefined;
+let APIErrorCtor: typeof APIError | undefined;
 
-function getOpenAIClient(): OpenAI {
+async function getOpenAIClient(): Promise<OpenAI> {
   if (!client) {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) {
       throw new Error("OPENAI_API_KEY is not configured");
     }
-    client = new OpenAI({ apiKey });
+    const mod = await import("openai");
+    APIErrorCtor = mod.APIError;
+    client = new mod.default({ apiKey });
   }
   return client;
 }
@@ -34,7 +38,7 @@ function getDocsGenerationModel(): string {
 }
 
 function isOpenAIError(err: unknown): boolean {
-  return err instanceof APIError;
+  return APIErrorCtor !== undefined && err instanceof APIErrorCtor;
 }
 
 async function* textDeltasFrom(
@@ -59,7 +63,8 @@ async function* textDeltasFrom(
  */
 export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<SynthesizeAnswerResult> {
   const result = await runWithFallback(async () => {
-    const stream = await getOpenAIClient().chat.completions.create({
+    const openai = await getOpenAIClient();
+    const stream = await openai.chat.completions.create({
       model: getRetrievalModel(),
       max_completion_tokens: 1024,
       reasoning_effort: "low",
@@ -80,7 +85,8 @@ export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<Sy
 
 export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput): Promise<GenerateDocsSynthesisResult> {
   const result = await runWithFallback(async () => {
-    const response = await getOpenAIClient().chat.completions.create({
+    const openai = await getOpenAIClient();
+    const response = await openai.chat.completions.create({
       model: getDocsGenerationModel(),
       max_completion_tokens: 4096,
       reasoning_effort: "high",

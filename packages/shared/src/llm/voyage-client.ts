@@ -1,4 +1,4 @@
-import { VoyageAIClient } from "voyageai";
+import type { VoyageAIClient } from "voyageai";
 
 // voyage-code-3, 1024 dims (matryoshka default) — see llm-integration.md §1 for
 // the full provider decision and rationale (pricing, rate limits, why one
@@ -13,13 +13,14 @@ const OUTPUT_DIMENSION = 1024;
 // apps/web/lib/auth-client.ts's baseURL.
 let client: VoyageAIClient | undefined;
 
-function getVoyageClient(): VoyageAIClient {
+async function getVoyageClient(): Promise<VoyageAIClient> {
   if (!client) {
     const apiKey = process.env.VOYAGE_API_KEY;
     if (!apiKey) {
       throw new Error("VOYAGE_API_KEY is not configured");
     }
-    client = new VoyageAIClient({ apiKey });
+    const mod = await import("voyageai");
+    client = new mod.VoyageAIClient({ apiKey });
   }
   return client;
 }
@@ -47,7 +48,8 @@ export async function embedTexts(texts: string[], opts: { inputType: VoyageInput
     return [];
   }
 
-  const response = await getVoyageClient().embed({
+  const voyage = await getVoyageClient();
+  const response = await voyage.embed({
     input: texts,
     model: MODEL,
     inputType: opts.inputType,

@@ -1,4 +1,5 @@
-import OpenAI, { APIError } from "openai";
+import type OpenAI from "openai";
+import type { APIError } from "openai";
 import {
   DEFAULT_CITATION_INSTRUCTIONS,
   runWithFallback,
@@ -11,8 +12,9 @@ import {
 const DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 
 let client: OpenAI | undefined;
+let APIErrorCtor: typeof APIError | undefined;
 
-function getDeepSeekClient(): OpenAI {
+async function getDeepSeekClient(): Promise<OpenAI> {
   if (!client) {
     const apiKey = process.env.DEEPSEEK_API_KEY;
     if (!apiKey) {
@@ -24,7 +26,9 @@ function getDeepSeekClient(): OpenAI {
     // perfect mirror of OpenAI's own API — see getRetrievalModel()'s
     // sibling calls below using `max_tokens`, not OpenAI's newer
     // `max_completion_tokens`, and no `reasoning_effort` param at all.
-    client = new OpenAI({ apiKey, baseURL: DEEPSEEK_BASE_URL });
+    const mod = await import("openai");
+    APIErrorCtor = mod.APIError;
+    client = new mod.default({ apiKey, baseURL: DEEPSEEK_BASE_URL });
   }
   return client;
 }
@@ -42,7 +46,7 @@ function getDocsGenerationModel(): string {
 }
 
 function isDeepSeekError(err: unknown): boolean {
-  return err instanceof APIError;
+  return APIErrorCtor !== undefined && err instanceof APIErrorCtor;
 }
 
 async function* textDeltasFrom(
@@ -62,7 +66,8 @@ async function* textDeltasFrom(
  */
 export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<SynthesizeAnswerResult> {
   const result = await runWithFallback(async () => {
-    const stream = await getDeepSeekClient().chat.completions.create({
+    const deepseek = await getDeepSeekClient();
+    const stream = await deepseek.chat.completions.create({
       model: getRetrievalModel(),
       max_tokens: 1024,
       stream: true,
@@ -82,7 +87,8 @@ export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<Sy
 
 export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput): Promise<GenerateDocsSynthesisResult> {
   const result = await runWithFallback(async () => {
-    const response = await getDeepSeekClient().chat.completions.create({
+    const deepseek = await getDeepSeekClient();
+    const response = await deepseek.chat.completions.create({
       model: getDocsGenerationModel(),
       max_tokens: 4096,
       messages: [{ role: "user", content: `${input.prompt}\n\nContext:\n${input.context}` }]
