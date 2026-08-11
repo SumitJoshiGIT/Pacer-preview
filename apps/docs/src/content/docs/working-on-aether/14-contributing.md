@@ -1,11 +1,11 @@
 ---
-title: 'Chapter 13: Contributing'
+title: 'Chapter 14: Contributing'
 description: TDD workflow and team contribution process for Aether.
 slug: working-on-aether/contributing
 ---
 
-:::note[Chapter 13 · Part III — Working on Aether]
-**What you'll learn:** the full contribution process, start to finish — branching, TDD, PRs, CI gates, reviews, releases. **Builds on:** [Chapter 11](/working-on-aether/developer-workflow/) and [Chapter 12](/working-on-aether/testing-strategy/), assembled into one process.
+:::note[Chapter 14 · Part III — Working on Aether]
+**What you'll learn:** the full contribution process, start to finish — branching, TDD, PRs, CI gates, reviews, releases. **Builds on:** [Chapter 12](/working-on-aether/developer-workflow/) and [Chapter 13](/working-on-aether/testing-strategy/), assembled into one process.
 :::
 
 This document describes the recommended Test-Driven Development (TDD) workflow and team contribution process.
@@ -69,5 +69,5 @@ This document describes the recommended Test-Driven Development (TDD) workflow a
 
 ---
 
-**Continue to [Chapter 14: Code of Conduct](/working-on-aether/code-of-conduct/)** — item 9 above, in full.
+**Continue to [Chapter 15: Code of Conduct](/working-on-aether/code-of-conduct/)** — item 9 above, in full.
 

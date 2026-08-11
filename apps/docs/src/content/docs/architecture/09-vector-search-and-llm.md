@@ -166,4 +166,4 @@ None of this is likely to be the binding cost constraint for a project at this s
 
 ---
 
-**Continue to [Chapter 10: Frontend Design Strategy](/frontend/design-strategy/)** — the backend architecture is now covered end to end; next, the UI it's built to serve.
+**Continue to [Chapter 10: Worker Architecture](/architecture/worker-architecture/)** — the embedding pipeline just designed here is one piece of a bigger job processor; next, how the whole thing actually runs.

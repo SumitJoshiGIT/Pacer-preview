@@ -5,6 +5,7 @@ import { processGithubEvent } from "./processors/github.js";
 import { processSlackEvent } from "./processors/slack.js";
 import { PostgresIdempotencyStore } from "./pipeline/idempotency.js";
 import { DeadLetterQueue } from "./pipeline/dead-letter.js";
+import { pool } from "./pipeline/pool.js";
 import type { WorkerConfig } from "./config.js";
 
 export function createIngestionWorker(config: WorkerConfig): Worker<IngestionJob> {
@@ -12,7 +13,7 @@ export function createIngestionWorker(config: WorkerConfig): Worker<IngestionJob
     maxRetriesPerRequest: null
   });
 
-  const idempotency = new PostgresIdempotencyStore();
+  const idempotency = new PostgresIdempotencyStore(pool);
   const deadLetter = new DeadLetterQueue(connection);
 
   const worker = new Worker<IngestionJob>(
