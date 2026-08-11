@@ -1,5 +1,5 @@
 export type InvitationScope = 'org' | 'project';
-export type InvitationStatus = 'pending' | 'accepted' | 'declined' | 'revoked';
+export type InvitationStatus = 'pending' | 'accepted' | 'declined' | 'revoked' | 'expired';
 
 export interface Invitation {
   id: string;
@@ -11,5 +11,6 @@ export interface Invitation {
   role: string;
   status: InvitationStatus;
   createdAt?: string;
+  expiresAt?: string;
   respondedAt?: string;
 }

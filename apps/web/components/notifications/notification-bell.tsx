@@ -11,9 +11,11 @@ import { NotificationList } from "./notification-list";
 
 export function NotificationBell() {
   const [open, setOpen] = useState(false);
-  // 60s poll, not a websocket — cheap enough given /unread-count is a single
-  // COUNT(*) query, and good enough for a badge (no expectation of
-  // sub-minute realtime delivery for this pass).
+  // Real-time push via SSE (useRealtimeSync, mounted once at the dashboard
+  // root — see RealtimeSyncProvider) invalidates this query the moment a
+  // new notification lands. The poll below stays on as a fallback for now
+  // (belt-and-suspenders during initial rollout), not the primary delivery
+  // mechanism anymore.
   const unreadQuery = useQuery({
     queryKey: notificationKeys.unreadCount,
     queryFn: getUnreadCount,

@@ -1,10 +1,13 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
-import { acceptInvitation, declineInvitation } from "@/lib/invitations-api";
+import { acceptInvitation, declineInvitation, invitationKeys } from "@/lib/invitations-api";
+import { orgMemberKeys } from "@/lib/org-members-api";
+import { projectMemberKeys } from "@/lib/project-members-api";
 import {
   listNotifications,
   markNotificationRead,
@@ -46,19 +49,46 @@ export function NotificationList() {
     ]);
   }
 
+  // Accepting/declining changes org_members/project_members and the
+  // invitations list — real-time sync (use-realtime-sync.ts) broadcasts
+  // that to *other* tabs/users via the domain_events_channel triggers on
+  // those tables, but this tab's own other open views (e.g. the org's
+  // Members panel, if mounted) still need their own local invalidation:
+  // domain events are a signal delivered over the SSE connection, not
+  // something this mutation's own success handler can wait on or assume
+  // already fired.
+  function invalidateInvitationScope(invitation: NotificationInvitationSummary) {
+    void queryClient.invalidateQueries({ queryKey: orgMemberKeys.list(invitation.orgId) });
+    void queryClient.invalidateQueries({ queryKey: invitationKeys.byOrg(invitation.orgId) });
+    if (invitation.projectId) {
+      void queryClient.invalidateQueries({ queryKey: projectMemberKeys.list(invitation.projectId) });
+      void queryClient.invalidateQueries({ queryKey: invitationKeys.byProject(invitation.projectId) });
+    }
+  }
+
   const markReadMutation = useMutation({
     mutationFn: (id: string) => markNotificationRead(id),
     onSuccess: () => invalidate(),
   });
 
   const acceptMutation = useMutation({
-    mutationFn: (id: string) => acceptInvitation(id),
-    onSuccess: () => invalidate(),
+    mutationFn: (invitation: NotificationInvitationSummary) => acceptInvitation(invitation.id),
+    onSuccess: (_data, invitation) => {
+      void invalidate();
+      invalidateInvitationScope(invitation);
+      toast.success("Invitation accepted");
+    },
+    onError: (err) => toast.error(toErrorMessage(err)),
   });
 
   const declineMutation = useMutation({
-    mutationFn: (id: string) => declineInvitation(id),
-    onSuccess: () => invalidate(),
+    mutationFn: (invitation: NotificationInvitationSummary) => declineInvitation(invitation.id),
+    onSuccess: (_data, invitation) => {
+      void invalidate();
+      invalidateInvitationScope(invitation);
+      toast.success("Invitation declined");
+    },
+    onError: (err) => toast.error(toErrorMessage(err)),
   });
 
   if (query.isLoading) {
@@ -86,8 +116,8 @@ export function NotificationList() {
           key={notification.id}
           notification={notification}
           onMarkRead={() => markReadMutation.mutate(notification.id)}
-          onAccept={(id) => acceptMutation.mutate(id)}
-          onDecline={(id) => declineMutation.mutate(id)}
+          onAccept={(invitation) => acceptMutation.mutate(invitation)}
+          onDecline={(invitation) => declineMutation.mutate(invitation)}
           isResponding={acceptMutation.isPending || declineMutation.isPending}
         />
       ))}
@@ -104,8 +134,8 @@ function NotificationRow({
 }: {
   notification: Notification;
   onMarkRead: () => void;
-  onAccept: (invitationId: string) => void;
-  onDecline: (invitationId: string) => void;
+  onAccept: (invitation: NotificationInvitationSummary) => void;
+  onDecline: (invitation: NotificationInvitationSummary) => void;
   isResponding: boolean;
 }) {
   const clickable = !notification.read && notification.type === "info";
@@ -126,8 +156,8 @@ function NotificationRow({
       {notification.type === "invitation" && notification.invitation && (
         <InvitationActions
           invitation={notification.invitation}
-          onAccept={() => onAccept(notification.invitation!.id)}
-          onDecline={() => onDecline(notification.invitation!.id)}
+          onAccept={() => onAccept(notification.invitation!)}
+          onDecline={() => onDecline(notification.invitation!)}
           isResponding={isResponding}
         />
       )}

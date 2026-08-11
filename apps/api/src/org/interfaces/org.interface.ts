@@ -12,5 +12,6 @@ export interface OrgMember {
   userId: string;
   orgId: string;
   role: UserRole;
+  roleId?: string;
   joinedAt?: string;
 }

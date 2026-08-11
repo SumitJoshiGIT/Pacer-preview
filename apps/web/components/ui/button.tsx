@@ -16,6 +16,19 @@ const buttonVariants = cva(
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
           "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+        // Semantically correct, but not sufficient on its own in this dev
+        // environment's Chrome (v150): it mis-renders --destructive's
+        // high-chroma oklch red down to a near-neutral gray, so bg-
+        // destructive/NN silently produced no visible red at all —
+        // confirmed live, a delete-confirmation button was pixel-identical
+        // to Cancel. Arbitrary-value literals (bg-[#dc2626...]) don't fix
+        // it either: this project's Tailwind build doesn't generate CSS for
+        // bracket-value utilities at all (verified — zero matching rules
+        // for either fix). The actual fix is the plain, hand-written
+        // `[data-variant="destructive"]` rule in globals.css, which
+        // overrides these at the same specificity regardless of either
+        // bug; these utility classes stay for semantic correctness and in
+        // case a future Chrome/Tailwind update fixes the underlying issues.
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",

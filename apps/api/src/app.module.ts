@@ -15,6 +15,7 @@ import { GithubModule } from './github/github.module';
 import { RetrievalModule } from './retrieval/retrieval.module';
 import { TeamModule } from './team/team.module';
 import { InvitationModule } from './invitation/invitation.module';
+import { RoleModule } from './role/role.module';
 import { NestModule } from '@nestjs/common';
 
 @Module({
@@ -33,6 +34,7 @@ import { NestModule } from '@nestjs/common';
     RetrievalModule,
     TeamModule,
     InvitationModule,
+    RoleModule,
   ],
   controllers: [AppController],
   providers: [AppService],

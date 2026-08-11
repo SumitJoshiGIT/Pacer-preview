@@ -1,7 +1,11 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { createQueryWrapper } from "@/test-utils/react-query";
+import type { QueryClient } from "@tanstack/react-query";
+import { createQueryWrapper, createTestQueryClient } from "@/test-utils/react-query";
+import { orgMemberKeys } from "@/lib/org-members-api";
+import { projectMemberKeys } from "@/lib/project-members-api";
+import { invitationKeys } from "@/lib/invitations-api";
 import type { Notification } from "@/lib/notifications-api";
 
 const { listNotifications, markNotificationRead } = vi.hoisted(() => ({
@@ -41,8 +45,24 @@ const invitationNotification: Notification = {
   invitation: { id: "inv-1", scope: "org", status: "pending", orgId: "org-1", role: "developer" },
 };
 
-function renderList() {
-  return render(<NotificationList />, { wrapper: createQueryWrapper() });
+const projectInvitationNotification: Notification = {
+  id: "n-3",
+  type: "invitation",
+  title: "You've been invited to join Project X",
+  message: "Role: Contributor",
+  read: false,
+  invitation: {
+    id: "inv-2",
+    scope: "project",
+    status: "pending",
+    orgId: "org-1",
+    projectId: "p-1",
+    role: "Contributor",
+  },
+};
+
+function renderList(client: QueryClient = createTestQueryClient()) {
+  return render(<NotificationList />, { wrapper: createQueryWrapper(client) });
 }
 
 describe("NotificationList", () => {
@@ -102,6 +122,37 @@ describe("NotificationList", () => {
     await user.click(screen.getByRole("button", { name: "Decline" }));
 
     await waitFor(() => expect(declineInvitation).toHaveBeenCalledWith("inv-1"));
+  });
+
+  it("invalidates the org's member and invitation lists locally when accepting an org invitation", async () => {
+    listNotifications.mockResolvedValue([invitationNotification]);
+    acceptInvitation.mockResolvedValue({ ...invitationNotification.invitation, status: "accepted" });
+    const client = createTestQueryClient();
+    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+    const user = userEvent.setup();
+    renderList(client);
+
+    await screen.findByText("You've been invited to join Acme");
+    await user.click(screen.getByRole("button", { name: "Accept" }));
+
+    await waitFor(() => expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: orgMemberKeys.list("org-1") }));
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: invitationKeys.byOrg("org-1") });
+  });
+
+  it("also invalidates the project's member and invitation lists when declining a project invitation", async () => {
+    listNotifications.mockResolvedValue([projectInvitationNotification]);
+    declineInvitation.mockResolvedValue({ ...projectInvitationNotification.invitation, status: "declined" });
+    const client = createTestQueryClient();
+    const invalidateSpy = vi.spyOn(client, "invalidateQueries");
+    const user = userEvent.setup();
+    renderList(client);
+
+    await screen.findByText("You've been invited to join Project X");
+    await user.click(screen.getByRole("button", { name: "Decline" }));
+
+    await waitFor(() => expect(declineInvitation).toHaveBeenCalledWith("inv-2"));
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: projectMemberKeys.list("p-1") });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: invitationKeys.byProject("p-1") });
   });
 
   it("shows a status badge instead of actions once an invitation is no longer pending", async () => {

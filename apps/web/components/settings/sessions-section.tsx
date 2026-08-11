@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { toast } from "sonner";
 import { authClient } from "../../lib/auth-client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../ui/card";
 import { Button } from "../ui/button";
@@ -42,6 +43,7 @@ export function SessionsSection() {
     await authClient.revokeSession({ token });
     setPending(null);
     await refetch();
+    toast.success("Session revoked");
   }
 
   async function handleRevokeOthers() {
@@ -49,6 +51,7 @@ export function SessionsSection() {
     await authClient.revokeOtherSessions();
     setPending(null);
     await refetch();
+    toast.success("Signed out of other devices");
   }
 
   if (sessions === null) {

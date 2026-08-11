@@ -96,6 +96,20 @@ describe("ProjectsSection", () => {
     );
   });
 
+  it("searches projects by name, debounced", async () => {
+    listProjects.mockResolvedValue({ items: [project], page: 1, limit: 20, total: 1 });
+    const user = userEvent.setup();
+    renderSection();
+    await screen.findByText("API");
+    listProjects.mockClear();
+
+    await user.type(screen.getByPlaceholderText("Search projects..."), "api");
+
+    await waitFor(() =>
+      expect(listProjects).toHaveBeenCalledWith(expect.objectContaining({ search: "api", page: 1 })),
+    );
+  });
+
   it("deletes a project after confirmation", async () => {
     listProjects.mockResolvedValue({ items: [project], page: 1, limit: 20, total: 1 });
     deleteProject.mockResolvedValue(undefined);

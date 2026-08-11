@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useEffect, useState, type FormEvent } from "react";
 import { Mail } from "lucide-react";
 import { authClient } from "../../lib/auth-client";
 import { SocialAuthButtons } from "../../components/social-auth-buttons";
@@ -12,6 +13,8 @@ import { Input } from "../../components/ui/input";
 import { Button } from "../../components/ui/button";
 
 export default function SignupPage() {
+  const router = useRouter();
+  const { data: session, isPending: sessionPending } = authClient.useSession();
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -22,6 +25,18 @@ export default function SignupPage() {
   // clicked, same proof-of-ownership magic link gets implicitly. This state
   // replaces the old immediate router.push("/dashboard").
   const [submitted, setSubmitted] = useState(false);
+
+  // Same reasoning as login/page.tsx: an already signed-in visitor shouldn't
+  // be able to resubmit a sign-up/sign-in form and mint a redundant session.
+  useEffect(() => {
+    if (!sessionPending && session) {
+      router.replace("/dashboard");
+    }
+  }, [sessionPending, session, router]);
+
+  if (sessionPending || session) {
+    return null;
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();

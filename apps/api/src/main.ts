@@ -7,7 +7,7 @@
 import { config } from 'dotenv';
 config();
 
-import { NestFactory } from '@nestjs/core';
+import { NestFactory, Reflector } from '@nestjs/core';
 import { AppModule } from './app.module';
 import { TransformInterceptor } from './utils/transform.interceptor';
 import { RequestMethod, ValidationPipe } from '@nestjs/common';
@@ -70,7 +70,7 @@ async function bootstrap() {
       { path: 'github/webhook', method: RequestMethod.POST },
     ],
   });
-  app.useGlobalInterceptors(new TransformInterceptor());
+  app.useGlobalInterceptors(new TransformInterceptor(app.get(Reflector)));
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

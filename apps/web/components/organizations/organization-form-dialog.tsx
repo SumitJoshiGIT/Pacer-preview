@@ -93,7 +93,7 @@ export function OrganizationFormDialog({
           </div>
 
           <DialogFooter>
-            <Button type="submit" disabled={isSubmitting}>
+            <Button type="submit" disabled={isSubmitting || !name.trim()}>
               {isSubmitting ? "Saving..." : isEdit ? "Save changes" : "Create"}
             </Button>
           </DialogFooter>

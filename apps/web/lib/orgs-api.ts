@@ -18,6 +18,7 @@ export interface PaginatedResult<T> {
 export interface ListOrgsParams {
   page?: number;
   limit?: number;
+  search?: string;
 }
 
 export interface CreateOrgInput {

@@ -1,8 +1,7 @@
-import Link from "next/link";
 import { KpiCard } from "../components/kpi-card";
 import { PlanComparisonTable } from "../components/plan-comparison-table";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
-import { Button } from "../components/ui/button";
+import { HomeHeroCta } from "../components/home-hero-cta";
 
 const features = [
   {
@@ -82,14 +81,7 @@ export default function HomePage() {
             Aether turns your repository activity into a live, queryable graph — indexed automatically, updated
             deterministically, and gated by the plan your org is on.
           </p>
-          <div className="mt-8 flex justify-center gap-3">
-            <Button asChild size="lg">
-              <Link href="/signup">Get started</Link>
-            </Button>
-            <Button asChild variant="outline" size="lg">
-              <Link href="/login">Log in</Link>
-            </Button>
-          </div>
+          <HomeHeroCta />
         </div>
       </section>
 

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { Trash2, UserPlus } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -69,17 +70,31 @@ export function TeamMembersDialog({ team, onOpenChange }: TeamMembersDialogProps
   const addMutation = useMutation({
     mutationFn: () => addTeamMember(team!.id, { userId: selectedUserId }),
     onSuccess: async () => {
+      const addedName = usersById.get(selectedUserId)?.name;
       await invalidate();
       setSelectedUserId("");
       setError(null);
+      toast.success(addedName ? `Added ${addedName} to ${team!.name}` : "Member added");
     },
-    onError: (err) => setError(toErrorMessage(err)),
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setError(message);
+      toast.error(message);
+    },
   });
 
   const removeMutation = useMutation({
     mutationFn: (userId: string) => removeTeamMember(team!.id, userId),
-    onSuccess: () => invalidate(),
-    onError: (err) => setError(toErrorMessage(err)),
+    onSuccess: (_data, userId) => {
+      const removedName = usersById.get(userId)?.name;
+      invalidate();
+      toast.success(removedName ? `Removed ${removedName} from ${team!.name}` : "Member removed");
+    },
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setError(message);
+      toast.error(message);
+    },
   });
 
   return (

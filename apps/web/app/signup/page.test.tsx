@@ -2,19 +2,28 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-const { signUpEmail } = vi.hoisted(() => ({ signUpEmail: vi.fn() }));
+const { signUpEmail, useSession } = vi.hoisted(() => ({ signUpEmail: vi.fn(), useSession: vi.fn() }));
 vi.mock("../../lib/auth-client", () => ({
   authClient: {
     signUp: { email: signUpEmail },
     signIn: { social: vi.fn(), magicLink: vi.fn() },
+    useSession,
   },
 }));
+
+const { push, replace } = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
 
 import SignupPage from "./page";
 
 describe("SignupPage", () => {
   beforeEach(() => {
     signUpEmail.mockReset();
+    push.mockReset();
+    replace.mockReset();
+    // Logged-out by default so the form renders instead of the
+    // already-authenticated redirect-to-dashboard branch.
+    useSession.mockReturnValue({ data: null, isPending: false });
   });
 
   it("submits name/email/password with an absolute callback URL", async () => {
@@ -65,5 +74,21 @@ describe("SignupPage", () => {
   it("links to the login page", () => {
     render(<SignupPage />);
     expect(screen.getByRole("link", { name: "Log in" })).toHaveAttribute("href", "/login");
+  });
+
+  it("redirects to the dashboard instead of rendering the form when already signed in", () => {
+    useSession.mockReturnValue({ data: { user: { email: "ada@example.com" } }, isPending: false });
+    render(<SignupPage />);
+
+    expect(replace).toHaveBeenCalledWith("/dashboard");
+    expect(screen.queryByLabelText("Name")).not.toBeInTheDocument();
+  });
+
+  it("renders nothing while the session is still pending", () => {
+    useSession.mockReturnValue({ data: null, isPending: true });
+    const { container } = render(<SignupPage />);
+
+    expect(replace).not.toHaveBeenCalled();
+    expect(container).toBeEmptyDOMElement();
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { authClient } from "../../lib/auth-client";
 import { useLinkedAccounts } from "../../lib/use-linked-accounts";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../ui/card";
@@ -29,14 +30,17 @@ export function SecuritySection() {
     });
 
     if (changeError) {
+      const message = changeError.message ?? "Could not change password";
       setStatus("idle");
-      setError(changeError.message ?? "Could not change password");
+      setError(message);
+      toast.error(message);
       return;
     }
 
     setStatus("saved");
     setCurrentPassword("");
     setNewPassword("");
+    toast.success("Password changed");
   }
 
   // Still loading — render nothing rather than flash the "no password"
@@ -95,7 +99,11 @@ export function SecuritySection() {
 
             {error && <p className="text-sm text-destructive">{error}</p>}
 
-            <Button type="submit" size="sm" disabled={status === "saving"}>
+            <Button
+              type="submit"
+              size="sm"
+              disabled={status === "saving" || !currentPassword || newPassword.length < 8}
+            >
               {status === "saving" ? "Changing..." : status === "saved" ? "Changed" : "Change password"}
             </Button>
           </form>

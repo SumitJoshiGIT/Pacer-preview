@@ -5,4 +5,9 @@ export class FindProjectsQueryDto extends PaginationQueryDto {
   @IsOptional()
   @IsString()
   orgId?: string;
+
+  // Matched ILIKE against name (ProjectService.findAll).
+  @IsOptional()
+  @IsString()
+  search?: string;
 }

@@ -1,9 +1,11 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { SearchInput } from "@/components/ui/search-input";
 import {
   Select,
   SelectContent,
@@ -12,6 +14,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { ApiError } from "@/lib/api-client";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import { useOrgsPicker } from "@/lib/use-orgs-picker";
 import {
   createProject,
@@ -43,6 +46,8 @@ export function ProjectsSection() {
 
   const [page, setPage] = useState(1);
   const [orgFilter, setOrgFilter] = useState<string>(ALL_ORGS);
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editingProject, setEditingProject] = useState<Project | null>(null);
@@ -55,6 +60,7 @@ export function ProjectsSection() {
     page,
     limit: PAGE_LIMIT,
     orgId: orgFilter === ALL_ORGS ? undefined : orgFilter,
+    search: debouncedSearch.trim() || undefined,
   };
   const query = useQuery({
     queryKey: projectKeys.list(listParams),
@@ -65,14 +71,26 @@ export function ProjectsSection() {
     return queryClient.invalidateQueries({ queryKey: projectKeys.all });
   }
 
+  // Keyed on the debounced value (not raw `search`) so this doesn't fire on
+  // every keystroke — only once the term that will actually be queried
+  // settles, same cadence as the query itself.
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
+
   const createMutation = useMutation({
     mutationFn: (input: CreateProjectInput) => createProject(input),
-    onSuccess: async () => {
+    onSuccess: async (project) => {
       await invalidateProjects();
       setCreateOpen(false);
       setFormError(null);
+      toast.success(`Created "${project.name}"`);
     },
-    onError: (err) => setFormError(toErrorMessage(err)),
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setFormError(message);
+      toast.error(message);
+    },
   });
 
   const updateMutation = useMutation({
@@ -82,18 +100,29 @@ export function ProjectsSection() {
       await invalidateProjects();
       setEditingProject(null);
       setFormError(null);
+      toast.success("Saved");
     },
-    onError: (err) => setFormError(toErrorMessage(err)),
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setFormError(message);
+      toast.error(message);
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (projectId: string) => deleteProject(projectId),
     onSuccess: async () => {
+      const deletedName = deletingProject?.name;
       await invalidateProjects();
       setDeletingProject(null);
       setDeleteError(null);
+      toast.success(deletedName ? `Deleted "${deletedName}"` : "Project deleted");
     },
-    onError: (err) => setDeleteError(toErrorMessage(err)),
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setDeleteError(message);
+      toast.error(message);
+    },
   });
 
   const items = query.data?.items ?? [];
@@ -104,25 +133,29 @@ export function ProjectsSection() {
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-4">
-        <Select
-          value={orgFilter}
-          onValueChange={(value) => {
-            setOrgFilter(value);
-            setPage(1);
-          }}
-        >
-          <SelectTrigger className="w-56">
-            <SelectValue placeholder="All organizations" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value={ALL_ORGS}>All organizations</SelectItem>
-            {orgs.map((org) => (
-              <SelectItem key={org.id} value={org.id}>
-                {org.name}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <div className="flex items-center gap-2">
+          <Select
+            value={orgFilter}
+            onValueChange={(value) => {
+              setOrgFilter(value);
+              setPage(1);
+            }}
+          >
+            <SelectTrigger className="w-56">
+              <SelectValue placeholder="All organizations" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL_ORGS}>All organizations</SelectItem>
+              {orgs.map((org) => (
+                <SelectItem key={org.id} value={org.id}>
+                  {org.name}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <SearchInput value={search} onChange={setSearch} placeholder="Search projects..." className="w-56" />
+        </div>
 
         <Button
           size="sm"

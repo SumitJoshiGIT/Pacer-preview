@@ -2,6 +2,7 @@
 
 import { useEffect, useState, type FormEvent } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../ui/card";
 import { Label } from "../ui/label";
 import { Input } from "../ui/input";
@@ -38,10 +39,13 @@ export function HandleSection() {
       await queryClient.invalidateQueries({ queryKey: userKeys.me });
       setHandle(user.handle);
       setStatus("saved");
+      toast.success("Handle updated");
     },
     onError: (err) => {
+      const message = toErrorMessage(err);
       setStatus("error");
-      setError(toErrorMessage(err));
+      setError(message);
+      toast.error(message);
     },
   });
 
@@ -93,7 +97,7 @@ export function HandleSection() {
 
           {error && <p className="text-sm text-destructive">{error}</p>}
 
-          <Button type="submit" size="sm" disabled={status === "saving" || handle === meQuery.data.handle}>
+          <Button type="submit" size="sm" disabled={status === "saving" || handle.trim().length < 3 || handle === meQuery.data.handle}>
             {status === "saving" ? "Saving..." : status === "saved" ? "Saved" : "Save changes"}
           </Button>
         </form>

@@ -118,3 +118,56 @@
     @apply font-sans;
   }
 }
+
+/* Deliberately unlayered (not inside @layer) — CSS gives unlayered rules
+   priority over any @layer-wrapped rule regardless of specificity, so this
+   always wins over Tailwind's own destructive-variant utilities on
+   components/ui/button.tsx, whether or not those utilities themselves
+   manage to render (see that file's destructive variant comment for why
+   they currently don't, in this dev environment's Chrome). Targets
+   Button's own `data-variant` attribute rather than a class, so it needs
+   no Tailwind class-generation step at all — just an ordinary CSS rule.
+   `button[...]`, not `[data-slot="button"][...]`: AlertDialogAction
+   renders Button with `asChild`, and Radix's Slot lets the child's own
+   `data-slot` ("alert-dialog-action") win over Button's — the tag-scoped
+   attribute selector matches either way without depending on which slot
+   name happened to survive the merge. Badge and dropdown-menu-item also
+   have a destructive `data-variant`, but they're a <span>/<div>, not a
+   <button>, so they're unaffected by the `button[...]` scoping. */
+button[data-variant="destructive"] {
+  background-color: rgba(220, 38, 38, 0.18);
+  color: #f87171;
+}
+button[data-variant="destructive"]:hover {
+  background-color: rgba(220, 38, 38, 0.28);
+}
+
+/* The dashboard's Sidebar (components/ui/sidebar.tsx) positions its fixed
+   desktop rail with `inset-y-0`, pinning it to the true viewport top —
+   it has no awareness of the root layout's own sticky top nav (the "A
+   ether" logo + user menu), which lives outside the dashboard route
+   entirely. Both ended up at the same z-index, and since the sidebar is
+   later in the DOM it painted over the nav's left edge, hiding the logo
+   behind the collapsed icon rail. Deliberately unlayered so it beats the
+   Tailwind-generated `inset-y-0`/`h-svh` utilities regardless of their
+   internal ordering (see the destructive-button comment above for why
+   relying on Tailwind class order isn't safe in this project's build).
+   Only `top` needs correcting — `h-svh` still applies, so the rail now
+   runs from just under the nav to one nav-height past the viewport
+   bottom, which is simply clipped and never visible. Nav height (3.5rem)
+   must stay in sync with `NAV_HEIGHT_REM` in components/auto-hide-nav.tsx.
+
+   The nav auto-hides on scroll (auto-hide-nav.tsx), collapsing its own
+   height to 0 rather than translating off-canvas, so page content actually
+   slides up to fill the gap. The sidebar is `fixed` and can't participate
+   in that reflow on its own, so auto-hide-nav.tsx mirrors its hidden state
+   onto `<html data-nav-hidden>` and this rule reads it back, keeping the
+   sidebar's top edge in sync with the nav's real collapsed/expanded height
+   without the two components sharing any React state. */
+[data-slot="sidebar-container"] {
+  top: 3.5rem;
+  transition: top 220ms ease;
+}
+html[data-nav-hidden="true"] [data-slot="sidebar-container"] {
+  top: 0;
+}

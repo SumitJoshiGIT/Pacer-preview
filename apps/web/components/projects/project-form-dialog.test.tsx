@@ -12,10 +12,23 @@ const orgs: Org[] = [
 const project: Project = { id: "p-1", orgId: "org-1", name: "API", description: "Backend", status: "active" };
 
 describe("ProjectFormDialog", () => {
-  it("defaults the org to the first available one in create mode", () => {
+  it("renders in create mode with an org already selected", () => {
     render(<ProjectFormDialog open onOpenChange={vi.fn()} orgs={orgs} onSubmit={vi.fn()} isSubmitting={false} error={null} />);
     expect(screen.getByText("New project")).toBeInTheDocument();
+  });
+
+  it("disables Create until a name is entered — a live-looking button that silently does nothing on click is worse than a disabled one", async () => {
+    const user = userEvent.setup();
+    render(<ProjectFormDialog open onOpenChange={vi.fn()} orgs={orgs} onSubmit={vi.fn()} isSubmitting={false} error={null} />);
+
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+
+    await user.type(screen.getByLabelText("Name"), "New Project");
     expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
+
+    await user.clear(screen.getByLabelText("Name"));
+    await user.type(screen.getByLabelText("Name"), "   ");
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
   });
 
   it("disables Create when there is no org to assign", () => {

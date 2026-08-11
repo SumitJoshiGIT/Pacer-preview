@@ -2,19 +2,21 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
-const { signInEmail, sendVerificationEmail } = vi.hoisted(() => ({
+const { signInEmail, sendVerificationEmail, useSession } = vi.hoisted(() => ({
   signInEmail: vi.fn(),
   sendVerificationEmail: vi.fn(),
+  useSession: vi.fn(),
 }));
 vi.mock("../../lib/auth-client", () => ({
   authClient: {
     signIn: { email: signInEmail, social: vi.fn(), magicLink: vi.fn() },
     sendVerificationEmail,
+    useSession,
   },
 }));
 
-const { push } = vi.hoisted(() => ({ push: vi.fn() }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+const { push, replace } = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, replace }) }));
 
 import LoginPage from "./page";
 
@@ -23,6 +25,10 @@ describe("LoginPage", () => {
     signInEmail.mockReset();
     sendVerificationEmail.mockReset();
     push.mockReset();
+    replace.mockReset();
+    // Logged-out by default so the form renders instead of the
+    // already-authenticated redirect-to-dashboard branch.
+    useSession.mockReturnValue({ data: null, isPending: false });
   });
 
   it("logs in and redirects to the dashboard on success", async () => {
@@ -74,5 +80,21 @@ describe("LoginPage", () => {
   it("links to the signup page", () => {
     render(<LoginPage />);
     expect(screen.getByRole("link", { name: "Sign up" })).toHaveAttribute("href", "/signup");
+  });
+
+  it("redirects to the dashboard instead of rendering the form when already signed in", () => {
+    useSession.mockReturnValue({ data: { user: { email: "ada@example.com" } }, isPending: false });
+    render(<LoginPage />);
+
+    expect(replace).toHaveBeenCalledWith("/dashboard");
+    expect(screen.queryByLabelText("Email")).not.toBeInTheDocument();
+  });
+
+  it("renders nothing while the session is still pending", () => {
+    useSession.mockReturnValue({ data: null, isPending: true });
+    const { container } = render(<LoginPage />);
+
+    expect(replace).not.toHaveBeenCalled();
+    expect(container).toBeEmptyDOMElement();
   });
 });
