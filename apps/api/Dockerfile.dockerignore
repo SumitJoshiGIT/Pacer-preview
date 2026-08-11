@@ -1,0 +1,57 @@
+node_modules
+**/node_modules
+.next
+**/.next
+dist
+**/dist
+npm-debug.log
+
+# Git metadata: the root repo's own .git, plus a stray/orphaned nested repo
+# at apps/api/.git left over from before apps/api was folded into this
+# monorepo (not a submodule, not tracked by the root repo — just dead
+# weight). Neither is ever needed inside the build context or image.
+.git
+**/.git
+
+# Docker picks THIS file over the root .dockerignore for any build using
+# `-f apps/api/Dockerfile` (Docker's per-Dockerfile-ignore convention:
+# `<dockerfile-name>.dockerignore` at the same context-relative path wins
+# outright — it replaces the root file entirely, it does not merge with
+# it, which is why every pattern from the root file is repeated here).
+#
+# apps/worker and apps/web are excluded completely (not just their
+# package.json) — apps/api has no dependency on either, and this fully
+# excludes them from `COPY . .` too, not only from the earlier manifest
+# copy. That matters: `pnpm install --filter "@aetherintel/api..."` alone
+# does NOT stop pnpm from resolving+fetching an unrelated project's deps
+# into the shared content-addressable store when that project's manifest
+# is merely present but out-of-scope (verified empirically — Next.js still
+# got fetched even with `--filter`, since a frozen-lockfile install
+# replays exactly what the lockfile already resolved). What actually
+# excludes a project's dependencies is it being entirely ABSENT from the
+# workspace glob's filesystem view, same mechanism apps/docs already
+# relied on below. Making worker/web fully absent (not just unlinked) also
+# avoids a second problem: if `COPY . .` re-reveals them later in the
+# build, pnpm silently self-heals node_modules against "all workspace
+# projects" on the next `pnpm --filter ... build` invocation, undoing the
+# scoped install's savings entirely.
+apps/docs
+apps/worker
+apps/web
+
+# Build/test artifacts and TS incremental-build caches: irrelevant to the
+# image, safe to exclude, occasionally large/stale.
+**/coverage
+**/.astro
+**/tsconfig.tsbuildinfo
+
+# Real env files (with live secrets — OAuth secrets, GitHub App private key,
+# prod DB connection strings) must never end up baked into an image layer.
+# docker-compose.yml already injects them at container runtime via
+# env_file:/environment:, so the running app never needs them present
+# inside the image itself. Excludes .env.example too (harmless, but nothing
+# at runtime reads it either).
+.env
+.env.*
+**/.env
+**/.env.*

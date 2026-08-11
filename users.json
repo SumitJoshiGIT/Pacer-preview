@@ -3,6 +3,7 @@
     "name": "Ava Thompson",
     "email": "ava.thompson@example.com",
     "handle": "ava-thompson",
+    "password": "TestPass123!",
     "email_verified": true,
     "image": null,
     "created_at": "2026-01-12T09:15:00Z"
@@ -11,6 +12,7 @@
     "name": "Liam Carter",
     "email": "liam.carter@example.com",
     "handle": "liam-carter",
+    "password": "TestPass123!",
     "email_verified": true,
     "image": null,
     "created_at": "2026-02-03T14:22:00Z"
@@ -19,6 +21,7 @@
     "name": "Sophia Nguyen",
     "email": "sophia.nguyen@example.com",
     "handle": "sophia-nguyen",
+    "password": "TestPass123!",
     "email_verified": false,
     "image": null,
     "created_at": "2026-02-19T11:47:00Z"
@@ -27,6 +30,7 @@
     "name": "Noah Patel",
     "email": "noah.patel@example.com",
     "handle": "noah-patel",
+    "password": "TestPass123!",
     "email_verified": true,
     "image": null,
     "created_at": "2026-03-05T08:30:00Z"
@@ -35,6 +39,7 @@
     "name": "Isabella Rossi",
     "email": "isabella.rossi@example.com",
     "handle": "isabella-rossi",
+    "password": "TestPass123!",
     "email_verified": true,
     "image": null,
     "created_at": "2026-04-21T16:05:00Z"
@@ -43,6 +48,7 @@
     "name": "Ethan Kim",
     "email": "ethan.kim@example.com",
     "handle": "ethan-kim",
+    "password": "TestPass123!",
     "email_verified": false,
     "image": null,
     "created_at": "2026-05-30T13:40:00Z"
@@ -51,6 +57,7 @@
     "name": "Mia Alvarez",
     "email": "mia.alvarez@example.com",
     "handle": "mia-alvarez",
+    "password": "TestPass123!",
     "email_verified": true,
     "image": null,
     "created_at": "2026-06-14T10:12:00Z"

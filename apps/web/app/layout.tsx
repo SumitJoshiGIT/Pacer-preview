@@ -3,7 +3,6 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { UserMenu } from "../components/user-menu";
-import { AutoHideNav } from "../components/auto-hide-nav";
 import { Geist } from "next/font/google";
 import { cn } from "@/lib/utils";
 import { Providers } from "./providers";
@@ -20,13 +19,13 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en" className={cn("font-sans", geist.variable)}>
       <body>
         <Providers>
-          <AutoHideNav>
+          <nav className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border bg-background/80 px-8 backdrop-blur-sm">
             <Link href="/" className="flex items-center gap-0.5 text-base font-semibold tracking-tight">
               <img src="/icon.svg" alt="A" className="h-5 w-5" />
               ether
             </Link>
             <UserMenu />
-          </AutoHideNav>
+          </nav>
           {children}
         </Providers>
       </body>

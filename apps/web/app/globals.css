@@ -155,19 +155,7 @@ button[data-variant="destructive"]:hover {
    Only `top` needs correcting — `h-svh` still applies, so the rail now
    runs from just under the nav to one nav-height past the viewport
    bottom, which is simply clipped and never visible. Nav height (3.5rem)
-   must stay in sync with `NAV_HEIGHT_REM` in components/auto-hide-nav.tsx.
-
-   The nav auto-hides on scroll (auto-hide-nav.tsx), collapsing its own
-   height to 0 rather than translating off-canvas, so page content actually
-   slides up to fill the gap. The sidebar is `fixed` and can't participate
-   in that reflow on its own, so auto-hide-nav.tsx mirrors its hidden state
-   onto `<html data-nav-hidden>` and this rule reads it back, keeping the
-   sidebar's top edge in sync with the nav's real collapsed/expanded height
-   without the two components sharing any React state. */
+   must stay in sync with `h-14` on the nav in app/layout.tsx. */
 [data-slot="sidebar-container"] {
   top: 3.5rem;
-  transition: top 220ms ease;
-}
-html[data-nav-hidden="true"] [data-slot="sidebar-container"] {
-  top: 0;
 }

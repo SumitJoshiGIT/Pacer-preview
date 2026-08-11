@@ -203,13 +203,15 @@ export const auth = betterAuth({
   emailAndPassword: {
     enabled: true,
     minPasswordLength: 8,
-    // Forces the two flows the frontend actually offers: password signup
-    // now requires clicking a verification link before sign-in succeeds
-    // (mirrors magic link's own proof-of-email-ownership, just deferred
-    // instead of implicit) — resolves the account_not_linked gap noted in
-    // authentication.md, since every password account now reaches
-    // email_verified: true through a real flow instead of never.
-    requireEmailVerification: true,
+    // TEMPORARILY disabled (was `true`) so email+password test users (see
+    // make-users.sql / users.json) can sign in without clicking a real
+    // verification link first — two of them (sophia.nguyen@, ethan.kim@)
+    // are deliberately seeded with email_verified: false. Re-enable before
+    // this relies on real user signups again: with this off, a brand-new
+    // password account can sign in immediately with an unverified email,
+    // reopening the account_not_linked gap this flag was added to close
+    // (see authentication.md and the comment this replaced).
+    requireEmailVerification: false,
   },
   emailVerification: {
     sendVerificationEmail: async ({ user, url }) => {
