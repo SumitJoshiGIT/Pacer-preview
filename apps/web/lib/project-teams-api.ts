@@ -9,6 +9,7 @@ export interface ProjectTeam {
   projectId: string;
   teamId: string;
   role: string;
+  roleId?: string;
   addedAt?: string;
 }
 
@@ -19,16 +20,41 @@ export interface GrantProjectTeamInput {
 
 export interface UpdateProjectTeamInput {
   role: string;
+  // Same three-state (omitted/id/null) pattern as UpdateProjectMemberInput.
+  roleId?: string | null;
+}
+
+// One row per (user, team) — a project_teams grant resolved down to the
+// individual people who inherit it via team_members. What ProjectTeam
+// above deliberately doesn't do on its own (it's grant-level: team_id +
+// role, not people) — see apps/api's ProjectService.listTeamGrantedMembers
+// and docs/architecture/access-and-inheritance.md.
+export interface ProjectTeamMember {
+  userId: string;
+  teamId: string;
+  teamName: string;
+  role: string;
 }
 
 export const projectTeamKeys = {
   list: (projectId: string) => ["projects", projectId, "teams"] as const,
 };
 
+export const projectTeamMemberKeys = {
+  list: (projectId: string) => ["projects", projectId, "team-members"] as const,
+};
+
 export async function listProjectTeams(projectId: string): Promise<ProjectTeam[]> {
   const res = await apiFetch(`/api/v1/projects/${projectId}/teams`);
   await throwIfNotOk(res);
   const body = (await res.json()) as { data: ProjectTeam[] };
+  return body.data;
+}
+
+export async function listProjectTeamGrantedMembers(projectId: string): Promise<ProjectTeamMember[]> {
+  const res = await apiFetch(`/api/v1/projects/${projectId}/team-members`);
+  await throwIfNotOk(res);
+  const body = (await res.json()) as { data: ProjectTeamMember[] };
   return body.data;
 }
 

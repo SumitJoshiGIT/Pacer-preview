@@ -1,10 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { SearchInput } from "@/components/ui/search-input";
 import { ApiError } from "@/lib/api-client";
+import { useDebouncedValue } from "@/lib/use-debounced-value";
 import {
   createOrg,
   deleteOrg,
@@ -28,6 +31,8 @@ function toErrorMessage(err: unknown): string {
 export function OrganizationsSection() {
   const queryClient = useQueryClient();
   const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebouncedValue(search, 300);
 
   const [createOpen, setCreateOpen] = useState(false);
   const [editingOrg, setEditingOrg] = useState<Org | null>(null);
@@ -35,7 +40,7 @@ export function OrganizationsSection() {
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
-  const listParams = { page, limit: PAGE_LIMIT };
+  const listParams = { page, limit: PAGE_LIMIT, search: debouncedSearch.trim() || undefined };
   const query = useQuery({
     queryKey: orgKeys.list(listParams),
     queryFn: () => listOrgs(listParams),
@@ -45,14 +50,23 @@ export function OrganizationsSection() {
     return queryClient.invalidateQueries({ queryKey: orgKeys.all });
   }
 
+  useEffect(() => {
+    setPage(1);
+  }, [debouncedSearch]);
+
   const createMutation = useMutation({
     mutationFn: (input: CreateOrgInput) => createOrg(input),
-    onSuccess: async () => {
+    onSuccess: async (org) => {
       await invalidateOrgs();
       setCreateOpen(false);
       setFormError(null);
+      toast.success(`Created "${org.name}"`);
     },
-    onError: (err) => setFormError(toErrorMessage(err)),
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setFormError(message);
+      toast.error(message);
+    },
   });
 
   const updateMutation = useMutation({
@@ -61,18 +75,29 @@ export function OrganizationsSection() {
       await invalidateOrgs();
       setEditingOrg(null);
       setFormError(null);
+      toast.success("Saved");
     },
-    onError: (err) => setFormError(toErrorMessage(err)),
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setFormError(message);
+      toast.error(message);
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: (orgId: string) => deleteOrg(orgId),
     onSuccess: async () => {
+      const deletedName = deletingOrg?.name;
       await invalidateOrgs();
       setDeletingOrg(null);
       setDeleteError(null);
+      toast.success(deletedName ? `Deleted "${deletedName}"` : "Organization deleted");
     },
-    onError: (err) => setDeleteError(toErrorMessage(err)),
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setDeleteError(message);
+      toast.error(message);
+    },
   });
 
   const items = query.data?.items ?? [];
@@ -81,10 +106,13 @@ export function OrganizationsSection() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          {total > 0 ? `${total} organization${total === 1 ? "" : "s"}` : ""}
-        </p>
+      <div className="flex items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <p className="text-sm text-muted-foreground">
+            {total > 0 ? `${total} organization${total === 1 ? "" : "s"}` : ""}
+          </p>
+          <SearchInput value={search} onChange={setSearch} placeholder="Search organizations..." className="w-56" />
+        </div>
         <Button
           size="sm"
           onClick={() => {

@@ -229,6 +229,67 @@ CREATE TABLE IF NOT EXISTS project_teams (
   PRIMARY KEY (project_id, team_id)
 );
 
+-- =========================================================================
+-- RBAC: custom roles + permission catalog
+--
+-- org_role (above) and the free-text project_members.role/project_teams.role
+-- columns are NOT replaced here — they stay exactly as they are, unmigrated,
+-- and continue to work. This is a purely additive layer alongside them:
+-- - `roles` is an org-owned catalog. Every org gets 3 protected `is_system`
+--   rows (admin/lead/developer, bridged to the org_role enum via
+--   `system_key`) lazily created on first read (RoleService), not by a
+--   migration script — same lazy-seed convention as
+--   InvitationService.expireStalePending elsewhere in this schema. Orgs can
+--   also define custom roles, at org/project/team scope.
+-- - `permissions` is a single global, non-org-scoped catalog (RoleService
+--   seeds it idempotently on first read too — INSERT ... ON CONFLICT DO
+--   NOTHING against a fixed list in code, not a table anyone writes rows
+--   into directly).
+-- - `role_permissions` binds a role to the permissions it grants.
+-- - org_members.role_id / project_members.role_id / project_teams.role_id
+--   (added below) are nullable: NULL means "resolve permissions via the
+--   legacy org_role enum / this row's free-text role instead" (org_members
+--   via roles.system_key; project_members/project_teams have no legacy
+--   permission meaning at all, so NULL there simply means "no permissions
+--   from this row, only from org role"). Non-NULL means an admin explicitly
+--   assigned a role from the catalog. See PermissionsGuard and
+--   docs/architecture/access-and-inheritance.md.
+-- =========================================================================
+CREATE TYPE role_scope AS ENUM ('org', 'project', 'team');
+
+CREATE TABLE IF NOT EXISTS roles (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  scope role_scope NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT,
+  is_system BOOLEAN NOT NULL DEFAULT false,
+  -- Only set (and only meaningful) on is_system=true rows: which org_role
+  -- enum value this row mirrors, so org_members.role can be resolved to a
+  -- roles.id without migrating that column. NULL on every custom role.
+  system_key TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (org_id, scope, name)
+);
+
+CREATE TABLE IF NOT EXISTS permissions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  key TEXT NOT NULL UNIQUE,
+  scope role_scope NOT NULL,
+  description TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS role_permissions (
+  role_id UUID NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
+  permission_id UUID NOT NULL REFERENCES permissions(id) ON DELETE CASCADE,
+  PRIMARY KEY (role_id, permission_id)
+);
+
+ALTER TABLE org_members ADD COLUMN IF NOT EXISTS role_id UUID REFERENCES roles(id);
+ALTER TABLE project_members ADD COLUMN IF NOT EXISTS role_id UUID REFERENCES roles(id);
+ALTER TABLE project_teams ADD COLUMN IF NOT EXISTS role_id UUID REFERENCES roles(id);
+
 CREATE TABLE IF NOT EXISTS tasks (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
@@ -269,8 +330,14 @@ CREATE TABLE IF NOT EXISTS reports (
 -- project_members.role above — a CHECK can't express "valid enum, but only
 -- when scope=org" cleanly, so it's app-layer validated like everything else
 -- in this schema that already does that).
+-- 'expired' is a terminal status reached without any user action, purely by
+-- the clock — see InvitationService.expireStalePending(), which lazily
+-- flips 'pending' rows past expires_at to 'expired' at the top of every
+-- service method that reads or writes invitations. Nothing sweeps this on a
+-- timer; it just needs to be current before each read/write actually looks
+-- at status, which that call achieves without a background job.
 CREATE TYPE invitation_scope AS ENUM ('org', 'project');
-CREATE TYPE invitation_status AS ENUM ('pending', 'accepted', 'declined', 'revoked');
+CREATE TYPE invitation_status AS ENUM ('pending', 'accepted', 'declined', 'revoked', 'expired');
 
 CREATE TABLE IF NOT EXISTS invitations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -282,11 +349,13 @@ CREATE TABLE IF NOT EXISTS invitations (
   role TEXT NOT NULL,
   status invitation_status NOT NULL DEFAULT 'pending',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '7 days'),
   responded_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS invitations_by_invitee ON invitations (invited_user_id, status);
 -- One pending invite per (org, invitee) / (project, invitee) at a time —
--- accepting/declining/revoking frees the slot for a fresh invite later.
+-- accepting/declining/revoking/expiring frees the slot for a fresh invite
+-- later.
 CREATE UNIQUE INDEX IF NOT EXISTS invitations_unique_pending_org
   ON invitations (org_id, invited_user_id) WHERE scope = 'org' AND status = 'pending';
 CREATE UNIQUE INDEX IF NOT EXISTS invitations_unique_pending_project
@@ -306,6 +375,121 @@ CREATE TABLE IF NOT EXISTS notifications (
   read BOOLEAN NOT NULL DEFAULT false,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Real-time delivery: every insert publishes on notifications_channel so
+-- NotificationsGateway's dedicated LISTEN connection (apps/api/src/
+-- notification/notification-stream.service.ts) can push it to whichever API
+-- instance is holding that user's SSE connection, if any. Payload is
+-- intentionally tiny (just enough to know whose feed changed) — the client
+-- refetches the real row over the existing REST endpoints, so this is a
+-- wake-up signal, not the data itself. Trigger-level, not application-level,
+-- so no future code path that inserts a notification can forget to publish
+-- it. See docs/architecture (real-time notifications design).
+CREATE OR REPLACE FUNCTION notify_new_notification() RETURNS TRIGGER AS $$
+BEGIN
+  PERFORM pg_notify('notifications_channel', json_build_object('userId', NEW.user_id, 'id', NEW.id)::text);
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS notifications_notify_insert ON notifications;
+CREATE TRIGGER notifications_notify_insert
+  AFTER INSERT ON notifications
+  FOR EACH ROW EXECUTE FUNCTION notify_new_notification();
+
+-- =========================================================================
+-- Real-time domain events (apps/api/src/notification/domain-events-stream.
+-- service.ts) — broadcasts a tiny "this org/project's membership, teams, or
+-- roles changed" signal on domain_events_channel so every connected client
+-- can refetch whatever they currently have open, not just the acting user's
+-- own tab. Unlike notifications_channel above (per-user, filtered
+-- server-side by userId), this one is broadcast to every SSE-connected
+-- client — the payload carries only a table name and opaque org/project
+-- ids, never member names/emails/roles, so the tradeoff is a client
+-- learning "org <uuid> changed" for orgs it isn't in, not any actual
+-- content; each client already only reacts if it has that org/project's
+-- data mounted (see use-realtime-sync.ts's DOMAIN_EVENT_INVALIDATIONS map).
+--
+-- Scoped to exactly the tables the RBAC/collaboration UI already lets
+-- multiple people watch at once — org membership, project membership, team
+-- rosters/grants, and the role catalog — mirroring the same boundary
+-- permission-catalog.ts already draws ("orgs, projects, teams, invitations
+-- — not tasks/files/reports/github"). Org/project rename-type edits aren't
+-- covered: those are single-actor settings changes, not shared live views.
+--
+-- Three functions, not one generic one, split by which columns are
+-- actually available on the row: `invitations` has org_id and project_id
+-- directly; org_members/teams/roles have org_id directly; project_members/
+-- project_teams have neither and need a join through projects. Splitting
+-- this way means every column reference is checked against a real,
+-- concretely-typed row (invitations) or a column guaranteed to exist on
+-- every table the function is attached to (org_id / project_id) — no
+-- table-name branching inside one function reaching for a column that
+-- might not exist on every attached table.
+CREATE OR REPLACE FUNCTION notify_org_scoped_change() RETURNS TRIGGER AS $$
+DECLARE
+  r RECORD := COALESCE(NEW, OLD);
+BEGIN
+  PERFORM pg_notify('domain_events_channel', json_build_object(
+    'table', TG_TABLE_NAME, 'op', TG_OP, 'orgId', r.org_id
+  )::text);
+  RETURN r;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION notify_invitation_change() RETURNS TRIGGER AS $$
+DECLARE
+  r invitations := COALESCE(NEW, OLD);
+BEGIN
+  PERFORM pg_notify('domain_events_channel', json_build_object(
+    'table', 'invitations', 'op', TG_OP, 'orgId', r.org_id, 'projectId', r.project_id
+  )::text);
+  RETURN r;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE FUNCTION notify_project_scoped_change() RETURNS TRIGGER AS $$
+DECLARE
+  r RECORD := COALESCE(NEW, OLD);
+  resolved_org_id UUID;
+BEGIN
+  SELECT org_id INTO resolved_org_id FROM projects WHERE id = r.project_id;
+  PERFORM pg_notify('domain_events_channel', json_build_object(
+    'table', TG_TABLE_NAME, 'op', TG_OP, 'orgId', resolved_org_id, 'projectId', r.project_id
+  )::text);
+  RETURN r;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS org_members_notify_change ON org_members;
+CREATE TRIGGER org_members_notify_change
+  AFTER INSERT OR UPDATE OR DELETE ON org_members
+  FOR EACH ROW EXECUTE FUNCTION notify_org_scoped_change();
+
+DROP TRIGGER IF EXISTS teams_notify_change ON teams;
+CREATE TRIGGER teams_notify_change
+  AFTER INSERT OR UPDATE OR DELETE ON teams
+  FOR EACH ROW EXECUTE FUNCTION notify_org_scoped_change();
+
+DROP TRIGGER IF EXISTS roles_notify_change ON roles;
+CREATE TRIGGER roles_notify_change
+  AFTER INSERT OR UPDATE OR DELETE ON roles
+  FOR EACH ROW EXECUTE FUNCTION notify_org_scoped_change();
+
+DROP TRIGGER IF EXISTS invitations_notify_change ON invitations;
+CREATE TRIGGER invitations_notify_change
+  AFTER INSERT OR UPDATE ON invitations
+  FOR EACH ROW EXECUTE FUNCTION notify_invitation_change();
+
+DROP TRIGGER IF EXISTS project_members_notify_change ON project_members;
+CREATE TRIGGER project_members_notify_change
+  AFTER INSERT OR UPDATE OR DELETE ON project_members
+  FOR EACH ROW EXECUTE FUNCTION notify_project_scoped_change();
+
+DROP TRIGGER IF EXISTS project_teams_notify_change ON project_teams;
+CREATE TRIGGER project_teams_notify_change
+  AFTER INSERT OR UPDATE OR DELETE ON project_teams
+  FOR EACH ROW EXECUTE FUNCTION notify_project_scoped_change();
 
 -- =========================================================================
 -- GitHub / repository graph (apps/worker: GraphStore, EmbeddingPipeline)

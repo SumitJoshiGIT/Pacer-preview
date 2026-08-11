@@ -22,6 +22,15 @@ describe("OrganizationFormDialog", () => {
     expect(screen.getByRole("button", { name: "Create" })).toBeInTheDocument();
   });
 
+  it("disables Create until a name is entered", async () => {
+    const user = userEvent.setup();
+    render(<OrganizationFormDialog open onOpenChange={vi.fn()} onSubmit={vi.fn()} isSubmitting={false} error={null} />);
+
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    await user.type(screen.getByLabelText("Name"), "Acme");
+    expect(screen.getByRole("button", { name: "Create" })).toBeEnabled();
+  });
+
   it("pre-fills fields and shows 'Save changes' in edit mode", () => {
     render(
       <OrganizationFormDialog

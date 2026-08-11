@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 import { authClient } from "../../lib/auth-client";
 import { SocialAuthButtons } from "../../components/social-auth-buttons";
 import { MagicLinkForm } from "../../components/magic-link-form";
@@ -13,6 +13,7 @@ import { Button } from "../../components/ui/button";
 
 export default function LoginPage() {
   const router = useRouter();
+  const { data: session, isPending: sessionPending } = authClient.useSession();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -22,6 +23,21 @@ export default function LoginPage() {
   // resend instead of just reprinting the generic error.
   const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const [resendStatus, setResendStatus] = useState<"idle" | "sending" | "sent">("idle");
+
+  // Already signed in (e.g. followed a stale /login link, or hit back after
+  // logging in elsewhere): bounce to the dashboard instead of leaving the
+  // form submittable — submitting again would mint an extra session row for
+  // no reason, since Better Auth doesn't dedupe sign-ins for an already
+  // signed-in browser.
+  useEffect(() => {
+    if (!sessionPending && session) {
+      router.replace("/dashboard");
+    }
+  }, [sessionPending, session, router]);
+
+  if (sessionPending || session) {
+    return null;
+  }
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();

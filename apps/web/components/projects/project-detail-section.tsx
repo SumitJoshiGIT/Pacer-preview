@@ -3,15 +3,20 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Pencil, Trash2, Users } from "lucide-react";
+import { ArrowLeft, LogOut, Pencil, Trash2, Users } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { StatusChip, type Status } from "@/components/status-chip";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ApiError } from "@/lib/api-client";
+import { authClient } from "@/lib/auth-client";
 import { useOrgsPicker } from "@/lib/use-orgs-picker";
+import { useProjectPermissions } from "@/lib/use-project-permissions";
+import { listProjectMembers, projectMemberKeys } from "@/lib/project-members-api";
 import {
   getProject,
+  leaveProject,
   projectKeys,
   updateProject,
   deleteProject,
@@ -20,6 +25,7 @@ import {
 } from "@/lib/projects-api";
 import { ProjectFormDialog } from "./project-form-dialog";
 import { DeleteProjectAlertDialog } from "./delete-project-alert-dialog";
+import { LeaveProjectAlertDialog } from "./leave-project-alert-dialog";
 import { ProjectGithubSection } from "./project-github-section";
 import { ProjectTeamDialog } from "./project-team-dialog";
 import { ProjectAnalyticsSection } from "./project-analytics-section";
@@ -39,17 +45,33 @@ export function ProjectDetailSection({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const orgsPicker = useOrgsPicker();
   const orgs = orgsPicker.data?.items ?? [];
+  const permissions = useProjectPermissions(projectId);
+  const { data: session } = authClient.useSession();
 
   const [editOpen, setEditOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [teamOpen, setTeamOpen] = useState(false);
+  const [leaveOpen, setLeaveOpen] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [leaveError, setLeaveError] = useState<string | null>(null);
 
   const query = useQuery({
     queryKey: projectKeys.detail(projectId),
     queryFn: () => getProject(projectId),
   });
+
+  // Only to answer "is the current user a direct member at all" for the
+  // Leave project button below — team-granted-only access has nothing here
+  // to leave (see ProjectService.leave). Same query key ProjectTeamDialog's
+  // Members panel uses, so opening that dialog doesn't re-fetch.
+  const membersQuery = useQuery({
+    queryKey: projectMemberKeys.list(projectId),
+    queryFn: () => listProjectMembers(projectId),
+  });
+  const isDirectMember = Boolean(
+    session && membersQuery.data?.some((m) => m.userId === session.user.id),
+  );
 
   const updateMutation = useMutation({
     mutationFn: (input: UpdateProjectInput) => updateProject(projectId, input),
@@ -57,17 +79,43 @@ export function ProjectDetailSection({ projectId }: { projectId: string }) {
       await queryClient.invalidateQueries({ queryKey: projectKeys.all });
       setEditOpen(false);
       setFormError(null);
+      toast.success("Saved");
     },
-    onError: (err) => setFormError(toErrorMessage(err)),
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setFormError(message);
+      toast.error(message);
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: () => deleteProject(projectId),
     onSuccess: async () => {
+      const deletedName = query.data?.name;
       await queryClient.invalidateQueries({ queryKey: projectKeys.all });
+      toast.success(deletedName ? `Deleted "${deletedName}"` : "Project deleted");
       router.push("/dashboard/projects");
     },
-    onError: (err) => setDeleteError(toErrorMessage(err)),
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setDeleteError(message);
+      toast.error(message);
+    },
+  });
+
+  const leaveMutation = useMutation({
+    mutationFn: () => leaveProject(projectId),
+    onSuccess: async () => {
+      const leftName = query.data?.name;
+      await queryClient.invalidateQueries({ queryKey: projectKeys.all });
+      toast.success(leftName ? `Left "${leftName}"` : "Left the project");
+      router.push("/dashboard/projects");
+    },
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setLeaveError(message);
+      toast.error(message);
+    },
   });
 
   if (query.isLoading) {
@@ -131,34 +179,57 @@ export function ProjectDetailSection({ projectId }: { projectId: string }) {
         </TabsContent>
 
         <TabsContent value="settings" className="mt-4 space-y-4">
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setFormError(null);
-                setEditOpen(true);
-              }}
-            >
-              <Pencil className="size-4" />
-              Edit project
-            </Button>
-            <Button variant="outline" size="sm" onClick={() => setTeamOpen(true)}>
-              <Users className="size-4" />
-              Manage team
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => {
-                setDeleteError(null);
-                setDeleteOpen(true);
-              }}
-            >
-              <Trash2 className="size-4" />
-              Delete project
-            </Button>
-          </div>
+          {permissions.isLoading ? (
+            <div className="h-8 w-72 animate-pulse rounded bg-muted" />
+          ) : (
+            <div className="flex flex-wrap items-center gap-2">
+              {permissions.has("project:manage") && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setFormError(null);
+                    setEditOpen(true);
+                  }}
+                >
+                  <Pencil className="size-4" />
+                  Edit project
+                </Button>
+              )}
+              {(permissions.has("project:members:read") || permissions.has("project:teams:read")) && (
+                <Button variant="outline" size="sm" onClick={() => setTeamOpen(true)}>
+                  <Users className="size-4" />
+                  Manage team
+                </Button>
+              )}
+              {permissions.has("project:manage") && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setDeleteError(null);
+                    setDeleteOpen(true);
+                  }}
+                >
+                  <Trash2 className="size-4" />
+                  Delete project
+                </Button>
+              )}
+              {isDirectMember && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setLeaveError(null);
+                    setLeaveOpen(true);
+                  }}
+                >
+                  <LogOut className="size-4" />
+                  Leave project
+                </Button>
+              )}
+            </div>
+          )}
         </TabsContent>
       </Tabs>
 
@@ -189,6 +260,19 @@ export function ProjectDetailSection({ projectId }: { projectId: string }) {
       />
 
       <ProjectTeamDialog project={teamOpen ? project : null} onOpenChange={setTeamOpen} />
+
+      <LeaveProjectAlertDialog
+        project={leaveOpen ? project : null}
+        onOpenChange={(open) => {
+          if (!open) {
+            setLeaveOpen(false);
+            setLeaveError(null);
+          }
+        }}
+        onConfirm={() => leaveMutation.mutate()}
+        isLeaving={leaveMutation.isPending}
+        error={leaveError}
+      />
     </div>
   );
 }

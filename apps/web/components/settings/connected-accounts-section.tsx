@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { toast } from "sonner";
 import { authClient } from "../../lib/auth-client";
 import { useLinkedAccounts } from "../../lib/use-linked-accounts";
 import { GoogleIcon, GithubIcon } from "../provider-icon";
@@ -30,10 +31,13 @@ export function ConnectedAccountsSection() {
 
     setPending(null);
     if (unlinkError) {
-      setError(unlinkError.message ?? "Could not disconnect this account");
+      const message = unlinkError.message ?? "Could not disconnect this account";
+      setError(message);
+      toast.error(message);
       return;
     }
     await refetch();
+    toast.success("Account disconnected");
   }
 
   if (accounts === null) {

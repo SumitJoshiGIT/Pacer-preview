@@ -4,11 +4,16 @@ export interface ProjectMember {
   projectId: string;
   userId: string;
   role: string;
+  roleId?: string;
   addedAt?: string;
 }
 
 export interface UpdateProjectMemberInput {
   role: string;
+  // Omit to leave any existing custom-role assignment untouched, a role id
+  // (from roles-api.ts, scope='project') to assign one, or explicit null
+  // to clear it.
+  roleId?: string | null;
 }
 
 // Suggestions only — the role field accepts any free text (see the

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type FormEvent } from "react";
+import { toast } from "sonner";
 import { authClient } from "../../lib/auth-client";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../ui/card";
 import { Label } from "../ui/label";
@@ -30,12 +31,15 @@ export function ProfileSection() {
     const { error: updateError } = await authClient.updateUser({ name });
 
     if (updateError) {
+      const message = updateError.message ?? "Could not update profile";
       setStatus("error");
-      setError(updateError.message ?? "Could not update profile");
+      setError(message);
+      toast.error(message);
       return;
     }
 
     setStatus("saved");
+    toast.success("Profile updated");
   }
 
   if (!session) {
@@ -70,7 +74,7 @@ export function ProfileSection() {
 
           {error && <p className="text-sm text-destructive">{error}</p>}
 
-          <Button type="submit" size="sm" disabled={status === "saving" || name === session.user.name}>
+          <Button type="submit" size="sm" disabled={status === "saving" || !name.trim() || name === session.user.name}>
             {status === "saving" ? "Saving..." : status === "saved" ? "Saved" : "Save changes"}
           </Button>
         </form>

@@ -3,14 +3,17 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
+import { ArrowLeft, Pencil, Plus, Trash2, UserPlus } from "lucide-react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { StatusChip, type Status } from "@/components/status-chip";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ApiError } from "@/lib/api-client";
 import { useUsersPicker } from "@/lib/use-users-picker";
+import { listOrgInvitations, revokeOrgInvitation, invitationKeys, type Invitation } from "@/lib/invitations-api";
+import { listRoles, roleKeys, type Role } from "@/lib/roles-api";
 import {
   deleteOrg,
   getOrg,
@@ -26,27 +29,37 @@ import {
   type OrgMember,
   type OrgRole,
 } from "@/lib/org-members-api";
-import {
-  createTeam,
-  deleteTeam,
-  listTeams,
-  teamKeys,
-  updateTeam,
-  type CreateTeamInput,
-  type Team,
-  type UpdateTeamInput,
-} from "@/lib/teams-api";
 import { listProjects, projectKeys, type CreateProjectInput, type ProjectStatus, createProject } from "@/lib/projects-api";
 import { OrganizationFormDialog } from "./organization-form-dialog";
 import { DeleteOrgAlertDialog } from "./delete-org-alert-dialog";
 import { OrgInviteDialog } from "./org-invite-dialog";
-import { TeamFormDialog } from "./team-form-dialog";
-import { DeleteTeamAlertDialog } from "./delete-team-alert-dialog";
-import { TeamMembersDialog } from "./team-members-dialog";
+import { RolesTab } from "./roles-tab";
+import { TeamsTab } from "./teams-tab";
 
 const ORG_ROLES: OrgRole[] = ["admin", "lead", "developer"];
 const EMPTY_MEMBERS: OrgMember[] = [];
-const EMPTY_TEAMS: Team[] = [];
+const EMPTY_INVITATIONS: Invitation[] = [];
+const EMPTY_ROLES: Role[] = [];
+
+type MemberStatus = "accepted" | "invited" | "expired";
+
+const MEMBER_STATUS_CHIP: Record<MemberStatus, { status: Status; label: string }> = {
+  accepted: { status: "success", label: "Accepted" },
+  invited: { status: "warning", label: "Invited" },
+  expired: { status: "neutral", label: "Expired" },
+};
+
+// One row per person shown in the Members tab, regardless of which table
+// they actually come from (org_members for "accepted", invitations for
+// "invited"/"expired") — accept() moves a person from the latter to the
+// former, so the same person is never both at once.
+interface MemberRow {
+  userId: string;
+  role: string;
+  roleId?: string;
+  status: MemberStatus;
+  invitationId?: string;
+}
 
 const PROJECT_STATUS_CHIP: Record<ProjectStatus, { status: Status; label: string }> = {
   draft: { status: "warning", label: "Draft" },
@@ -120,14 +133,26 @@ function OrgDetailBody({ org, onDeleted }: { org: { id: string; name: string; sl
       await queryClient.invalidateQueries({ queryKey: orgKeys.all });
       setEditOpen(false);
       setFormError(null);
+      toast.success("Saved");
     },
-    onError: (err) => setFormError(toErrorMessage(err)),
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setFormError(message);
+      toast.error(message);
+    },
   });
 
   const deleteMutation = useMutation({
     mutationFn: () => deleteOrg(org.id),
-    onSuccess: () => onDeleted(),
-    onError: (err) => setDeleteError(toErrorMessage(err)),
+    onSuccess: () => {
+      toast.success(`Deleted "${org.name}"`);
+      onDeleted();
+    },
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setDeleteError(message);
+      toast.error(message);
+    },
   });
 
   return (
@@ -147,6 +172,7 @@ function OrgDetailBody({ org, onDeleted }: { org: { id: string; name: string; sl
           <TabsTrigger value="members">Members</TabsTrigger>
           <TabsTrigger value="teams">Teams</TabsTrigger>
           <TabsTrigger value="projects">Projects</TabsTrigger>
+          <TabsTrigger value="roles">Roles</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
 
@@ -160,6 +186,10 @@ function OrgDetailBody({ org, onDeleted }: { org: { id: string; name: string; sl
 
         <TabsContent value="projects" className="mt-4">
           <ProjectsTab orgId={org.id} orgName={org.name} />
+        </TabsContent>
+
+        <TabsContent value="roles" className="mt-4">
+          <RolesTab orgId={org.id} />
         </TabsContent>
 
         <TabsContent value="settings" className="mt-4 space-y-4">
@@ -226,36 +256,111 @@ function MembersTab({ orgId, orgName }: { orgId: string; orgName: string }) {
 
   const [inviteOpen, setInviteOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [drafts, setDrafts] = useState<Record<string, OrgRole>>({});
+  // Keyed by userId. Value is either a built-in OrgRole enum string
+  // ("admin"/"lead"/"developer") or a custom role's id — see the Select
+  // below, whose options mix both. Whichever kind it is determines what
+  // updateMutation sends (see handleSave).
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
 
   const membersQuery = useQuery({ queryKey: orgMemberKeys.list(orgId), queryFn: () => listOrgMembers(orgId) });
   const members = membersQuery.data ?? EMPTY_MEMBERS;
 
+  const customRolesQuery = useQuery({ queryKey: roleKeys.list(orgId), queryFn: () => listRoles(orgId, "org") });
+  const customRoles = (customRolesQuery.data ?? EMPTY_ROLES).filter((r) => !r.isSystem);
+
+  const invitationsQuery = useQuery({
+    queryKey: invitationKeys.byOrg(orgId),
+    queryFn: () => listOrgInvitations(orgId),
+  });
+  const invitations = invitationsQuery.data ?? EMPTY_INVITATIONS;
+  const pendingInvitations = invitations.filter((i) => i.status === "pending");
+  const acceptedUserIds = new Set(members.map((m) => m.userId));
+
+  // One row per person, not one row per invitation ever sent: someone can
+  // accumulate several expired invitations across re-invite cycles (see
+  // InvitationService.expireStalePending), but the Members tab should show
+  // their current status, not their whole history. findByOrg already orders
+  // newest-first, so the first invitation seen per user here is their most
+  // recent — accepted members (from org_members, always authoritative) take
+  // priority over any of their own stale invitation rows.
+  const latestInvitationByUser = new Map<string, Invitation>();
+  for (const invitation of invitations) {
+    if (acceptedUserIds.has(invitation.invitedUserId)) continue;
+    if (!latestInvitationByUser.has(invitation.invitedUserId)) {
+      latestInvitationByUser.set(invitation.invitedUserId, invitation);
+    }
+  }
+
+  const rows: MemberRow[] = [
+    ...members.map((m): MemberRow => ({ userId: m.userId, role: m.role, roleId: m.roleId, status: "accepted" })),
+    ...Array.from(latestInvitationByUser.values()).flatMap((i): MemberRow[] => {
+      if (i.status === "pending") return [{ userId: i.invitedUserId, role: i.role, status: "invited", invitationId: i.id }];
+      if (i.status === "expired") return [{ userId: i.invitedUserId, role: i.role, status: "expired", invitationId: i.id }];
+      return [];
+    }),
+  ];
+
   useEffect(() => {
-    setDrafts(Object.fromEntries(members.map((m) => [m.userId, m.role])));
+    // A member's current selection is their custom role if one's assigned,
+    // else their built-in enum role — matches RoleService.getEffectivePermissions'
+    // own precedence (role_id wins when present).
+    setDrafts(Object.fromEntries(members.map((m) => [m.userId, m.roleId ?? m.role])));
   }, [members]);
 
   function invalidate() {
-    return queryClient.invalidateQueries({ queryKey: orgMemberKeys.list(orgId) });
+    return Promise.all([
+      queryClient.invalidateQueries({ queryKey: orgMemberKeys.list(orgId) }),
+      queryClient.invalidateQueries({ queryKey: invitationKeys.byOrg(orgId) }),
+    ]);
   }
 
   const updateMutation = useMutation({
-    mutationFn: ({ userId, role }: { userId: string; role: OrgRole }) => updateOrgMemberRole(orgId, userId, { role }),
-    onSuccess: () => invalidate(),
-    onError: (err) => setError(toErrorMessage(err)),
+    mutationFn: ({ userId, role, roleId }: { userId: string; role: OrgRole; roleId: string | null }) =>
+      updateOrgMemberRole(orgId, userId, { role, roleId }),
+    onSuccess: (_data, { userId }) => {
+      invalidate();
+      const name = usersById.get(userId)?.name;
+      toast.success(name ? `Updated ${name}'s role` : "Role updated");
+    },
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setError(message);
+      toast.error(message);
+    },
   });
 
   const removeMutation = useMutation({
     mutationFn: (userId: string) => removeOrgMember(orgId, userId),
-    onSuccess: () => invalidate(),
-    onError: (err) => setError(toErrorMessage(err)),
+    onSuccess: (_data, userId) => {
+      invalidate();
+      const name = usersById.get(userId)?.name;
+      toast.success(name ? `Removed ${name}` : "Member removed");
+    },
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setError(message);
+      toast.error(message);
+    },
+  });
+
+  const revokeMutation = useMutation({
+    mutationFn: (invitationId: string) => revokeOrgInvitation(orgId, invitationId),
+    onSuccess: () => {
+      invalidate();
+      toast.success("Invitation revoked");
+    },
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setError(message);
+      toast.error(message);
+    },
   });
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">
-          {members.length > 0 ? `${members.length} member${members.length === 1 ? "" : "s"}` : ""}
+          {rows.length > 0 ? `${rows.length} ${rows.length === 1 ? "person" : "people"}` : ""}
         </p>
         <Button size="sm" onClick={() => setInviteOpen(true)}>
           <UserPlus className="size-4" />
@@ -263,26 +368,33 @@ function MembersTab({ orgId, orgName }: { orgId: string; orgName: string }) {
         </Button>
       </div>
 
-      {membersQuery.isLoading ? (
+      {membersQuery.isLoading || invitationsQuery.isLoading ? (
         <div className="space-y-2">
           {Array.from({ length: 2 }).map((_, i) => (
             <div key={i} className="h-9 w-full animate-pulse rounded bg-muted" />
           ))}
         </div>
-      ) : members.length === 0 ? (
+      ) : rows.length === 0 ? (
         <p className="rounded-lg border border-border py-12 text-center text-sm text-muted-foreground">
           No members yet — invite someone to get started.
         </p>
       ) : (
         <ul className="space-y-1.5">
-          {members.map((member) => {
-            const user = usersById.get(member.userId);
-            const draft = drafts[member.userId] ?? member.role;
-            const dirty = draft !== member.role;
+          {rows.map((row) => {
+            const user = usersById.get(row.userId);
+            const chip = MEMBER_STATUS_CHIP[row.status];
+            const isAccepted = row.status === "accepted";
+            const currentValue = row.roleId ?? row.role;
+            const draft = drafts[row.userId] ?? currentValue;
+            const dirty = isAccepted && draft !== currentValue;
+            const draftIsBuiltIn = (ORG_ROLES as string[]).includes(draft);
             return (
-              <li key={member.userId} className="flex items-center justify-between rounded-md border border-border px-3 py-2">
+              <li
+                key={`${row.status}-${row.userId}`}
+                className="flex items-center justify-between rounded-md border border-border px-3 py-2"
+              >
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{user?.name ?? member.userId}</p>
+                  <p className="truncate text-sm font-medium">{user?.name ?? row.userId}</p>
                   {user && (
                     <p className="truncate text-xs text-muted-foreground">
                       {user.email} · @{user.handle}
@@ -290,35 +402,76 @@ function MembersTab({ orgId, orgName }: { orgId: string; orgName: string }) {
                   )}
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <Select value={draft} onValueChange={(v) => setDrafts((prev) => ({ ...prev, [member.userId]: v as OrgRole }))}>
-                    <SelectTrigger size="sm" className="w-28">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {ORG_ROLES.map((role) => (
-                        <SelectItem key={role} value={role} className="capitalize">
-                          {role}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!dirty || updateMutation.isPending}
-                    onClick={() => updateMutation.mutate({ userId: member.userId, role: draft })}
-                  >
-                    Save
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={() => removeMutation.mutate(member.userId)}
-                    disabled={removeMutation.isPending}
-                    aria-label={`Remove ${user?.name ?? member.userId}`}
-                  >
-                    <Trash2 className="size-4" />
-                  </Button>
+                  <StatusChip status={chip.status} label={chip.label} />
+                  {isAccepted ? (
+                    <>
+                      <Select
+                        value={draft}
+                        onValueChange={(v) => setDrafts((prev) => ({ ...prev, [row.userId]: v }))}
+                      >
+                        <SelectTrigger size="sm" className="w-36">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {ORG_ROLES.map((role) => (
+                            <SelectItem key={role} value={role} className="capitalize">
+                              {role}
+                            </SelectItem>
+                          ))}
+                          {customRoles.map((role) => (
+                            <SelectItem key={role.id} value={role.id}>
+                              {role.name}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={!dirty || updateMutation.isPending}
+                        onClick={() =>
+                          updateMutation.mutate({
+                            userId: row.userId,
+                            // Switching to a built-in role clears any earlier
+                            // custom-role assignment (roleId: null) instead of
+                            // leaving it stale; picking a custom role keeps
+                            // whatever legacy enum value the member already
+                            // had — role_id's permissions union on top of
+                            // that enum role's, they don't replace it, see
+                            // RoleService.getEffectivePermissions.
+                            role: draftIsBuiltIn ? (draft as OrgRole) : (row.role as OrgRole),
+                            roleId: draftIsBuiltIn ? null : draft,
+                          })
+                        }
+                      >
+                        Save
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        onClick={() => removeMutation.mutate(row.userId)}
+                        disabled={removeMutation.isPending}
+                        aria-label={`Remove ${user?.name ?? row.userId}`}
+                      >
+                        <Trash2 className="size-4" />
+                      </Button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="w-28 truncate text-right text-xs text-muted-foreground capitalize">{row.role}</span>
+                      {row.status === "invited" && row.invitationId && (
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => revokeMutation.mutate(row.invitationId!)}
+                          disabled={revokeMutation.isPending}
+                          aria-label={`Revoke invitation for ${user?.name ?? row.userId}`}
+                        >
+                          <Trash2 className="size-4" />
+                        </Button>
+                      )}
+                    </>
+                  )}
                 </div>
               </li>
             );
@@ -333,167 +486,8 @@ function MembersTab({ orgId, orgName }: { orgId: string; orgName: string }) {
         orgName={orgName}
         open={inviteOpen}
         onOpenChange={setInviteOpen}
-        existingMemberIds={members.map((m) => m.userId)}
+        existingMemberIds={[...members.map((m) => m.userId), ...pendingInvitations.map((i) => i.invitedUserId)]}
       />
-    </div>
-  );
-}
-
-function TeamsTab({ orgId }: { orgId: string }) {
-  const queryClient = useQueryClient();
-  const [createOpen, setCreateOpen] = useState(false);
-  const [editingTeam, setEditingTeam] = useState<Team | null>(null);
-  const [deletingTeam, setDeletingTeam] = useState<Team | null>(null);
-  const [managingTeam, setManagingTeam] = useState<Team | null>(null);
-  const [formError, setFormError] = useState<string | null>(null);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
-
-  const teamsQuery = useQuery({ queryKey: teamKeys.list(orgId), queryFn: () => listTeams(orgId) });
-  const teams = teamsQuery.data ?? EMPTY_TEAMS;
-
-  function invalidate() {
-    return queryClient.invalidateQueries({ queryKey: teamKeys.list(orgId) });
-  }
-
-  const createMutation = useMutation({
-    mutationFn: (input: CreateTeamInput) => createTeam(orgId, input),
-    onSuccess: async () => {
-      await invalidate();
-      setCreateOpen(false);
-      setFormError(null);
-    },
-    onError: (err) => setFormError(toErrorMessage(err)),
-  });
-
-  const updateMutation = useMutation({
-    mutationFn: ({ teamId, input }: { teamId: string; input: UpdateTeamInput }) => updateTeam(teamId, input),
-    onSuccess: async () => {
-      await invalidate();
-      setEditingTeam(null);
-      setFormError(null);
-    },
-    onError: (err) => setFormError(toErrorMessage(err)),
-  });
-
-  const deleteMutation = useMutation({
-    mutationFn: (teamId: string) => deleteTeam(teamId),
-    onSuccess: async () => {
-      await invalidate();
-      setDeletingTeam(null);
-      setDeleteError(null);
-    },
-    onError: (err) => setDeleteError(toErrorMessage(err)),
-  });
-
-  return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">{teams.length > 0 ? `${teams.length} team${teams.length === 1 ? "" : "s"}` : ""}</p>
-        <Button
-          size="sm"
-          onClick={() => {
-            setFormError(null);
-            setCreateOpen(true);
-          }}
-        >
-          <Plus className="size-4" />
-          New team
-        </Button>
-      </div>
-
-      {teamsQuery.isLoading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 2 }).map((_, i) => (
-            <div key={i} className="h-9 w-full animate-pulse rounded bg-muted" />
-          ))}
-        </div>
-      ) : teams.length === 0 ? (
-        <p className="rounded-lg border border-border py-12 text-center text-sm text-muted-foreground">
-          No teams yet — group members to grant them project access in bulk.
-        </p>
-      ) : (
-        <ul className="space-y-1.5">
-          {teams.map((team) => (
-            <li key={team.id} className="flex items-center justify-between rounded-md border border-border px-3 py-2">
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium">{team.name}</p>
-                {team.description && <p className="truncate text-xs text-muted-foreground">{team.description}</p>}
-              </div>
-              <div className="flex shrink-0 items-center gap-1">
-                <Button variant="ghost" size="icon-sm" onClick={() => setManagingTeam(team)} aria-label={`Manage members of ${team.name}`}>
-                  <Users className="size-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => {
-                    setFormError(null);
-                    setEditingTeam(team);
-                  }}
-                  aria-label={`Edit ${team.name}`}
-                >
-                  <Pencil className="size-4" />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => {
-                    setDeleteError(null);
-                    setDeletingTeam(team);
-                  }}
-                  aria-label={`Delete ${team.name}`}
-                >
-                  <Trash2 className="size-4" />
-                </Button>
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <TeamFormDialog
-        open={createOpen}
-        onOpenChange={(open) => {
-          setCreateOpen(open);
-          if (!open) setFormError(null);
-        }}
-        onSubmit={(input) => createMutation.mutate(input as CreateTeamInput)}
-        isSubmitting={createMutation.isPending}
-        error={formError}
-      />
-
-      <TeamFormDialog
-        open={editingTeam !== null}
-        onOpenChange={(open) => {
-          if (!open) {
-            setEditingTeam(null);
-            setFormError(null);
-          }
-        }}
-        team={editingTeam ?? undefined}
-        onSubmit={(input) => {
-          if (editingTeam) updateMutation.mutate({ teamId: editingTeam.id, input });
-        }}
-        isSubmitting={updateMutation.isPending}
-        error={formError}
-      />
-
-      <DeleteTeamAlertDialog
-        team={deletingTeam}
-        onOpenChange={(open) => {
-          if (!open) {
-            setDeletingTeam(null);
-            setDeleteError(null);
-          }
-        }}
-        onConfirm={() => {
-          if (deletingTeam) deleteMutation.mutate(deletingTeam.id);
-        }}
-        isDeleting={deleteMutation.isPending}
-        error={deleteError}
-      />
-
-      <TeamMembersDialog team={managingTeam} onOpenChange={(open) => !open && setManagingTeam(null)} />
     </div>
   );
 }
@@ -512,13 +506,18 @@ function ProjectsTab({ orgId, orgName }: { orgId: string; orgName: string }) {
 
   const createMutation = useMutation({
     mutationFn: (input: CreateProjectInput) => createProject(input),
-    onSuccess: async () => {
+    onSuccess: async (project) => {
       await queryClient.invalidateQueries({ queryKey: projectKeys.all });
       setCreating(false);
       setName("");
       setError(null);
+      toast.success(`Created "${project.name}"`);
     },
-    onError: (err) => setError(toErrorMessage(err)),
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setError(message);
+      toast.error(message);
+    },
   });
 
   return (

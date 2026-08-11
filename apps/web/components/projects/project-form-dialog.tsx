@@ -153,7 +153,7 @@ export function ProjectFormDialog({
           </div>
 
           <DialogFooter>
-            <Button type="submit" disabled={isSubmitting || (!isEdit && !orgId)}>
+            <Button type="submit" disabled={isSubmitting || !name.trim() || (!isEdit && !orgId)}>
               {isSubmitting ? "Saving..." : isEdit ? "Save changes" : "Create"}
             </Button>
           </DialogFooter>

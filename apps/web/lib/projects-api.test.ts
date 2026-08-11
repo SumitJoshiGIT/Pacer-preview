@@ -7,7 +7,15 @@ vi.mock("./api-client", async () => {
   return { ...actual, apiFetch };
 });
 
-import { createProject, deleteProject, getProject, listProjects, updateProject } from "./projects-api";
+import {
+  createProject,
+  deleteProject,
+  getMyProjectPermissions,
+  getProject,
+  leaveProject,
+  listProjects,
+  updateProject,
+} from "./projects-api";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -83,6 +91,27 @@ describe("projects-api", () => {
       apiFetch.mockResolvedValue(new Response(null, { status: 204 }));
       await expect(deleteProject("p-1")).resolves.toBeUndefined();
       expect(apiFetch).toHaveBeenCalledWith("/api/v1/projects/p-1", { method: "DELETE" });
+    });
+  });
+
+  describe("leaveProject", () => {
+    it("POSTs to the leave endpoint", async () => {
+      apiFetch.mockResolvedValue(new Response(null, { status: 204 }));
+      await expect(leaveProject("p-1")).resolves.toBeUndefined();
+      expect(apiFetch).toHaveBeenCalledWith("/api/v1/projects/p-1/leave", { method: "POST" });
+    });
+
+    it("propagates the parsed error message on failure (e.g. not a direct member)", async () => {
+      apiFetch.mockResolvedValue(jsonResponse({ message: "You are not a member of this project" }, 404));
+      await expect(leaveProject("p-1")).rejects.toThrow("You are not a member of this project");
+    });
+  });
+
+  describe("getMyProjectPermissions", () => {
+    it("fetches and unwraps the caller's effective permission keys", async () => {
+      apiFetch.mockResolvedValue(jsonResponse({ data: ["project:read", "project:manage"] }));
+      await expect(getMyProjectPermissions("p-1")).resolves.toEqual(["project:read", "project:manage"]);
+      expect(apiFetch).toHaveBeenCalledWith("/api/v1/projects/p-1/permissions");
     });
   });
 });

@@ -24,6 +24,7 @@ export interface ListProjectsParams {
   page?: number;
   limit?: number;
   orgId?: string;
+  search?: string;
 }
 
 export interface CreateProjectInput {
@@ -45,6 +46,7 @@ export const projectKeys = {
   all: ["projects"] as const,
   list: (params?: ListProjectsParams) => ["projects", "list", params ?? {}] as const,
   detail: (projectId: string) => ["projects", "detail", projectId] as const,
+  permissions: (projectId: string) => ["projects", projectId, "permissions"] as const,
 };
 
 function buildQuery(params: ListProjectsParams): string {
@@ -97,4 +99,26 @@ export async function updateProject(projectId: string, input: UpdateProjectInput
 export async function deleteProject(projectId: string): Promise<void> {
   const res = await apiFetch(`/api/v1/projects/${projectId}`, { method: "DELETE" });
   await throwIfNotOk(res);
+}
+
+// Self-service — removes the caller's own membership, distinct from
+// removeProjectMember (project-members-api.ts) which is an admin acting on
+// someone else. See use-project-permissions.ts for gating "can I even see
+// this action" separately from "am I actually a member, so leaving makes
+// sense at all."
+export async function leaveProject(projectId: string): Promise<void> {
+  const res = await apiFetch(`/api/v1/projects/${projectId}/leave`, { method: "POST" });
+  await throwIfNotOk(res);
+}
+
+// The caller's own effective permission keys for this project (org-role
+// floor + any project/team role_id, same union RoleService.
+// getEffectivePermissions and PermissionsGuard use server-side) — lets the
+// UI hide or disable actions it already knows would 403, instead of only
+// finding out after a failed request. See use-project-permissions.ts.
+export async function getMyProjectPermissions(projectId: string): Promise<string[]> {
+  const res = await apiFetch(`/api/v1/projects/${projectId}/permissions`);
+  await throwIfNotOk(res);
+  const body = (await res.json()) as { data: string[] };
+  return body.data;
 }

@@ -104,6 +104,20 @@ describe("OrganizationsSection", () => {
     await waitFor(() => expect(deleteOrg).toHaveBeenCalledWith("org-1"));
   });
 
+  it("searches orgs by name, debounced", async () => {
+    listOrgs.mockResolvedValue({ items: [org], page: 1, limit: 20, total: 1 });
+    const user = userEvent.setup();
+    renderSection();
+    await screen.findByText("Acme");
+    listOrgs.mockClear();
+
+    await user.type(screen.getByPlaceholderText("Search organizations..."), "acme");
+
+    await waitFor(() =>
+      expect(listOrgs).toHaveBeenCalledWith(expect.objectContaining({ search: "acme", page: 1 })),
+    );
+  });
+
   it("shows the query's error state with a working retry button", async () => {
     listOrgs.mockRejectedValueOnce(new Error("network down"));
     const user = userEvent.setup();

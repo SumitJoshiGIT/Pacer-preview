@@ -4,11 +4,11 @@ import { buildSetClause } from '../database/build-set-clause';
 import { PG_POOL } from '../database/database.module';
 import { paginate } from '../database/paginate';
 import { throwOnPgWriteError } from '../database/pg-errors';
-import { PaginationQueryDto } from '../common/dto/pagination-query.dto';
 import { PaginatedResult } from '../common/interfaces/paginated-result.interface';
 import { CreateOrgDto } from './dto/create-org.dto';
 import { UpdateOrgDto } from './dto/update-org.dto';
 import { UpdateOrgMemberDto } from './dto/update-org-member.dto';
+import { FindOrgsQueryDto } from './dto/find-orgs-query.dto';
 import { Org, OrgMember } from './interfaces/org.interface';
 
 interface OrgRow {
@@ -23,6 +23,7 @@ interface OrgMemberRow {
   org_id: string;
   user_id: string;
   role: OrgMember['role'];
+  role_id: string | null;
   joined_at: string;
 }
 
@@ -41,6 +42,7 @@ function mapOrgMemberRow(row: OrgMemberRow): OrgMember {
     orgId: row.org_id,
     userId: row.user_id,
     role: row.role,
+    roleId: row.role_id ?? undefined,
     joinedAt: row.joined_at,
   };
 }
@@ -85,11 +87,18 @@ export class OrgService {
     }
   }
 
-  findAll(query: PaginationQueryDto): Promise<PaginatedResult<Org>> {
+  findAll(query: FindOrgsQueryDto): Promise<PaginatedResult<Org>> {
+    const values: unknown[] = [];
+    let whereSql = '';
+    if (query.search) {
+      values.push(`%${query.search}%`);
+      whereSql = ` WHERE name ILIKE $${values.length}`;
+    }
+
     return paginate<OrgRow, Org>(this.pool, {
-      selectSql: `SELECT * FROM orgs`,
-      countSql: `SELECT COUNT(*) FROM orgs`,
-      values: [],
+      selectSql: `SELECT * FROM orgs${whereSql}`,
+      countSql: `SELECT COUNT(*) FROM orgs${whereSql}`,
+      values,
       page: query.page,
       limit: query.limit,
       mapRow: mapOrgRow,
@@ -148,14 +157,37 @@ export class OrgService {
   // feature's whole point (see invitation/invitation.service.ts).
 
   async updateMember(orgId: string, userId: string, dto: UpdateOrgMemberDto): Promise<OrgMember> {
+    if (dto.roleId) {
+      await this.assertOrgScopeRole(orgId, dto.roleId);
+    }
+
+    const { setSql, values } = buildSetClause({ role: dto.role, role_id: dto.roleId });
     const result = await this.pool.query<OrgMemberRow>(
-      `UPDATE org_members SET role = $1 WHERE org_id = $2 AND user_id = $3 RETURNING *`,
-      [dto.role, orgId, userId],
+      `UPDATE org_members SET ${setSql} WHERE org_id = $${values.length + 1} AND user_id = $${values.length + 2} RETURNING *`,
+      [...values, orgId, userId],
     );
     if (result.rows.length === 0) {
       throw new NotFoundException('Organization member not found');
     }
     return mapOrgMemberRow(result.rows[0]);
+  }
+
+  // Guards against assigning a role that doesn't exist, belongs to a
+  // different org, or is scoped for project/team use — org_members.role_id
+  // only ever makes sense pointing at an org-scope role in this org's own
+  // catalog. See RoleService.getEffectivePermissions, which is what
+  // actually consumes this column.
+  private async assertOrgScopeRole(orgId: string, roleId: string): Promise<void> {
+    const result = await this.pool.query<{ scope: string }>(`SELECT scope FROM roles WHERE id = $1 AND org_id = $2`, [
+      roleId,
+      orgId,
+    ]);
+    if (result.rows.length === 0) {
+      throw new NotFoundException('Role not found in this organization');
+    }
+    if (result.rows[0].scope !== 'org') {
+      throw new NotFoundException('This role is not an organization-scope role');
+    }
   }
 
   async removeMember(orgId: string, userId: string): Promise<void> {

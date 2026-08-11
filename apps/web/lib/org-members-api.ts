@@ -6,11 +6,16 @@ export interface OrgMember {
   orgId: string;
   userId: string;
   role: OrgRole;
+  roleId?: string;
   joinedAt?: string;
 }
 
 export interface UpdateOrgMemberInput {
   role: OrgRole;
+  // Omit to leave any existing custom-role assignment untouched, a role id
+  // to assign one, or explicit null to clear it — see roles-api.ts and
+  // apps/docs/.../rbac-and-permissions.md.
+  roleId?: string | null;
 }
 
 export const orgMemberKeys = {

@@ -11,7 +11,7 @@ import { GrantProjectTeamDto } from './dto/grant-project-team.dto';
 import { UpdateProjectDto } from './dto/update-project.dto';
 import { UpdateProjectMemberDto } from './dto/update-project-member.dto';
 import { UpdateProjectTeamDto } from './dto/update-project-team.dto';
-import { Project, ProjectMember, ProjectTeam } from './interfaces/project.interface';
+import { Project, ProjectMember, ProjectTeam, ProjectTeamMember } from './interfaces/project.interface';
 
 interface ProjectRow {
   id: string;
@@ -28,6 +28,7 @@ interface ProjectMemberRow {
   project_id: string;
   user_id: string;
   role: string;
+  role_id: string | null;
   added_at: string;
 }
 
@@ -35,6 +36,7 @@ interface ProjectTeamRow {
   project_id: string;
   team_id: string;
   role: string;
+  role_id: string | null;
   added_at: string;
 }
 
@@ -56,6 +58,7 @@ function mapProjectMemberRow(row: ProjectMemberRow): ProjectMember {
     projectId: row.project_id,
     userId: row.user_id,
     role: row.role,
+    roleId: row.role_id ?? undefined,
     addedAt: row.added_at,
   };
 }
@@ -65,6 +68,7 @@ function mapProjectTeamRow(row: ProjectTeamRow): ProjectTeam {
     projectId: row.project_id,
     teamId: row.team_id,
     role: row.role,
+    roleId: row.role_id ?? undefined,
     addedAt: row.added_at,
   };
 }
@@ -73,26 +77,51 @@ function mapProjectTeamRow(row: ProjectTeamRow): ProjectTeam {
 export class ProjectService {
   constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
 
-  async create(dto: CreateProjectDto): Promise<Project> {
+  // Transactional, like OrgService.create: the creator becomes a real
+  // project_members row (role 'Owner') in the same transaction as the
+  // insert, not a follow-up step — otherwise they'd need project:read on a
+  // project they hold no membership in at all to even see it, and
+  // wouldn't appear in their own Members panel. This is the one place
+  // project_members is written outside of InvitationService.accept() (see
+  // its class doc comment) — the same bootstrap exception OrgService.create
+  // already carves out for org_members, for the same reason: there's no
+  // one to send an invitation to yet.
+  async create(dto: CreateProjectDto, creatorId: string): Promise<Project> {
+    const client = await this.pool.connect();
     try {
-      const result = await this.pool.query<ProjectRow>(
-        `INSERT INTO projects (org_id, name, description, status)
-         VALUES ($1, $2, $3, COALESCE($4, 'draft')) RETURNING *`,
-        [dto.orgId, dto.name, dto.description ?? null, dto.status ?? null],
+      await client.query('BEGIN');
+      const result = await client.query<ProjectRow>(
+        `INSERT INTO projects (org_id, name, description, status, owner_id)
+         VALUES ($1, $2, $3, COALESCE($4, 'draft'), $5) RETURNING *`,
+        [dto.orgId, dto.name, dto.description ?? null, dto.status ?? null, creatorId],
       );
-      return mapProjectRow(result.rows[0]);
+      const project = result.rows[0];
+      await client.query(`INSERT INTO project_members (project_id, user_id, role) VALUES ($1, $2, 'Owner')`, [
+        project.id,
+        creatorId,
+      ]);
+      await client.query('COMMIT');
+      return mapProjectRow(project);
     } catch (err) {
+      await client.query('ROLLBACK');
       throwOnPgWriteError(err, { missingRef: 'Organization not found' });
+    } finally {
+      client.release();
     }
   }
 
   findAll(query: FindProjectsQueryDto): Promise<PaginatedResult<Project>> {
     const values: unknown[] = [];
-    let whereSql = '';
+    const conditions: string[] = [];
     if (query.orgId) {
       values.push(query.orgId);
-      whereSql = ` WHERE org_id = $${values.length}`;
+      conditions.push(`org_id = $${values.length}`);
     }
+    if (query.search) {
+      values.push(`%${query.search}%`);
+      conditions.push(`name ILIKE $${values.length}`);
+    }
+    const whereSql = conditions.length > 0 ? ` WHERE ${conditions.join(' AND ')}` : '';
 
     return paginate<ProjectRow, Project>(this.pool, {
       selectSql: `SELECT * FROM projects${whereSql}`,
@@ -154,14 +183,35 @@ export class ProjectService {
   // accepted. See invitation/invitation.service.ts.
 
   async updateMember(projectId: string, userId: string, dto: UpdateProjectMemberDto): Promise<ProjectMember> {
+    if (dto.roleId) {
+      await this.assertProjectScopeRole(projectId, dto.roleId);
+    }
+
+    const { setSql, values } = buildSetClause({ role: dto.role, role_id: dto.roleId });
     const result = await this.pool.query<ProjectMemberRow>(
-      `UPDATE project_members SET role = $1 WHERE project_id = $2 AND user_id = $3 RETURNING *`,
-      [dto.role, projectId, userId],
+      `UPDATE project_members SET ${setSql} WHERE project_id = $${values.length + 1} AND user_id = $${values.length + 2} RETURNING *`,
+      [...values, projectId, userId],
     );
     if (result.rows.length === 0) {
       throw new NotFoundException('Project member not found');
     }
     return mapProjectMemberRow(result.rows[0]);
+  }
+
+  // Guards against assigning a role that doesn't exist, belongs to a
+  // different org than this project's, or isn't project-scope — mirrors
+  // OrgService.assertOrgScopeRole. See RoleService.getEffectivePermissions.
+  private async assertProjectScopeRole(projectId: string, roleId: string): Promise<void> {
+    const result = await this.pool.query<{ scope: string }>(
+      `SELECT r.scope FROM roles r JOIN projects p ON p.org_id = r.org_id WHERE r.id = $1 AND p.id = $2`,
+      [roleId, projectId],
+    );
+    if (result.rows.length === 0) {
+      throw new NotFoundException("Role not found in this project's organization");
+    }
+    if (result.rows[0].scope !== 'project') {
+      throw new NotFoundException('This role is not a project-scope role');
+    }
   }
 
   async removeMember(projectId: string, userId: string): Promise<void> {
@@ -171,6 +221,24 @@ export class ProjectService {
     );
     if (result.rowCount === 0) {
       throw new NotFoundException('Project member not found');
+    }
+  }
+
+  // Self-service — a member removing themselves, not an admin removing
+  // someone else, so it's deliberately not gated by project:members:manage
+  // (see ProjectController.leave). Doesn't touch a stale owner_id if the
+  // creator leaves their own project: nothing in this codebase reads
+  // owner_id to gate access (permissions come from org role + role_id, see
+  // RoleService.getEffectivePermissions), it's informational provenance
+  // only, same tolerance for a dangling reference as invitedByUserId
+  // elsewhere in this schema.
+  async leave(projectId: string, userId: string): Promise<void> {
+    const result = await this.pool.query(
+      `DELETE FROM project_members WHERE project_id = $1 AND user_id = $2 RETURNING user_id`,
+      [projectId, userId],
+    );
+    if (result.rowCount === 0) {
+      throw new NotFoundException('You are not a member of this project');
     }
   }
 
@@ -202,9 +270,14 @@ export class ProjectService {
   }
 
   async updateTeamGrant(projectId: string, teamId: string, dto: UpdateProjectTeamDto): Promise<ProjectTeam> {
+    if (dto.roleId) {
+      await this.assertProjectScopeRole(projectId, dto.roleId);
+    }
+
+    const { setSql, values } = buildSetClause({ role: dto.role, role_id: dto.roleId });
     const result = await this.pool.query<ProjectTeamRow>(
-      `UPDATE project_teams SET role = $1 WHERE project_id = $2 AND team_id = $3 RETURNING *`,
-      [dto.role, projectId, teamId],
+      `UPDATE project_teams SET ${setSql} WHERE project_id = $${values.length + 1} AND team_id = $${values.length + 2} RETURNING *`,
+      [...values, projectId, teamId],
     );
     if (result.rows.length === 0) {
       throw new NotFoundException('This team does not have access to the project');
@@ -220,5 +293,23 @@ export class ProjectService {
     if (result.rowCount === 0) {
       throw new NotFoundException('This team does not have access to the project');
     }
+  }
+
+  // The join listTeams above deliberately doesn't do — resolves each
+  // project_teams grant down to the individual people who inherit it via
+  // team_members, so the Members panel can show a person's real effective
+  // access instead of only their direct project_members/invitation status.
+  // See docs/architecture/access-and-inheritance.md.
+  async listTeamGrantedMembers(projectId: string): Promise<ProjectTeamMember[]> {
+    const result = await this.pool.query<{ user_id: string; team_id: string; team_name: string; role: string }>(
+      `SELECT tm.user_id, pt.team_id, t.name AS team_name, pt.role
+       FROM project_teams pt
+       JOIN team_members tm ON tm.team_id = pt.team_id
+       JOIN teams t ON t.id = pt.team_id
+       WHERE pt.project_id = $1
+       ORDER BY tm.added_at ASC`,
+      [projectId],
+    );
+    return result.rows.map((r) => ({ userId: r.user_id, teamId: r.team_id, teamName: r.team_name, role: r.role }));
   }
 }

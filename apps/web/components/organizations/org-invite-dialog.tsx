@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
 import {
   Dialog,
   DialogContent,
@@ -48,11 +49,22 @@ export function OrgInviteDialog({ orgId, orgName, open, onOpenChange, existingMe
   const inviteMutation = useMutation({
     mutationFn: () => createOrgInvitation(orgId, { userId: user!.id, role }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: invitationKeys.mine });
+      // .mine is the invitee's own inbox (irrelevant to this browser unless
+      // you invited yourself); .byOrg(orgId) is what actually drives this
+      // org's Members tab — see OrgDetailSection's MembersTab.
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: invitationKeys.mine }),
+        queryClient.invalidateQueries({ queryKey: invitationKeys.byOrg(orgId) }),
+      ]);
+      toast.success(`Invited ${user!.name}`);
       reset();
       onOpenChange(false);
     },
-    onError: (err) => setError(toErrorMessage(err)),
+    onError: (err) => {
+      const message = toErrorMessage(err);
+      setError(message);
+      toast.error(message);
+    },
   });
 
   function reset() {
