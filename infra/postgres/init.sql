@@ -528,11 +528,14 @@ CREATE TABLE IF NOT EXISTS repositories (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
--- commit_trees.repository_id / embeddings.repo_id are this table's UUID, but
--- IngestionJob only carries GitHub's repositoryFullName / numeric repositoryId.
--- GraphStore/EmbeddingPipeline will need to resolve (or upsert-on-first-sight)
--- a `repositories` row by github_repo_id before writing graph/embedding rows —
--- that resolution step doesn't exist yet in apps/worker/src/pipeline/*.
+-- commit_trees.repository_id / embeddings.repo_id are this table's UUID.
+-- Resolved from IngestionJob.repositoryId (GitHub's numeric id) via
+-- RepositoryResolver.resolveRepositoryId() (apps/worker/src/pipeline/
+-- repository-resolver.ts) — a read-only SELECT ... WHERE github_repo_id = $1.
+-- The worker never creates a `repositories` row itself; that only happens
+-- via the product's own connect-a-repo flow (apps/api GithubService), which
+-- has the required project_id. When no row exists yet (repo not connected),
+-- the calling processor logs and no-ops.
 CREATE TABLE IF NOT EXISTS commit_trees (   -- immutable, commit-scoped snapshot
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   repository_id UUID NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,

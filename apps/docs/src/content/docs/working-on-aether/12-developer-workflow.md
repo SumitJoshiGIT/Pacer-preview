@@ -1,10 +1,10 @@
 ---
-title: 'Chapter 11: Developer Workflow'
+title: 'Chapter 12: Developer Workflow'
 description: Branching, local commands, PR checks, and troubleshooting for Aether.
 slug: working-on-aether/developer-workflow
 ---
 
-:::note[Chapter 11 · Part III — Working on Aether]
+:::note[Chapter 12 · Part III — Working on Aether]
 **What you'll learn:** the day-to-day loop — branching, local commands, PR checks — for actually shipping a change. **Builds on:** [Chapter 2](/orientation/getting-started/)'s local setup.
 :::
 
@@ -79,4 +79,4 @@ npm run dev:web
 
 ---
 
-**Continue to [Chapter 12: Testing Strategy](/working-on-aether/testing-strategy/)** — the checks your PR actually has to pass, in more depth.
+**Continue to [Chapter 13: Testing Strategy](/working-on-aether/testing-strategy/)** — the checks your PR actually has to pass, in more depth.

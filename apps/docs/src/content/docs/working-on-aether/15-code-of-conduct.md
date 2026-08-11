@@ -1,10 +1,10 @@
 ---
-title: 'Chapter 14: Code of Conduct'
+title: 'Chapter 15: Code of Conduct'
 description: Expected behavior and reporting guidelines for contributors.
 slug: working-on-aether/code-of-conduct
 ---
 
-:::note[Chapter 14 · Part III — Working on Aether]
+:::note[Chapter 15 · Part III — Working on Aether]
 **What you'll learn:** expected behavior and how to report a violation. Short, and the last chapter of the main course — the Appendix that follows is reference material, not a continuing narrative.
 :::
 

@@ -1,11 +1,11 @@
 ---
-title: 'Chapter 12: Testing Strategy'
+title: 'Chapter 13: Testing Strategy'
 description: TDD workflow, test layout, tooling, and CI expectations for Aether.
 slug: working-on-aether/testing-strategy
 ---
 
-:::note[Chapter 12 · Part III — Working on Aether]
-**What you'll learn:** what to test, where tests live, and what CI actually enforces before a PR can merge. **Builds on:** [Chapter 11](/working-on-aether/developer-workflow/)'s PR checks, which this chapter explains in depth.
+:::note[Chapter 13 · Part III — Working on Aether]
+**What you'll learn:** what to test, where tests live, and what CI actually enforces before a PR can merge. **Builds on:** [Chapter 12](/working-on-aether/developer-workflow/)'s PR checks, which this chapter explains in depth.
 :::
 
 Write tests that catch real regressions fast. Prefer deterministic unit tests close to business logic; keep expensive GitHub/LLM calls out of the default suite.
@@ -80,4 +80,4 @@ Keep heavy “live GitHub” integration tests behind an explicit flag or a sepa
 
 ---
 
-**Continue to [Chapter 13: Contributing](/working-on-aether/contributing/)** — how the tests above fit into the actual TDD workflow this project expects.
+**Continue to [Chapter 14: Contributing](/working-on-aether/contributing/)** — how the tests above fit into the actual TDD workflow this project expects.

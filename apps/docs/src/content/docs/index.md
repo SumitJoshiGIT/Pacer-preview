@@ -41,16 +41,17 @@ The heart of the course: the backend systems, end to end, then the frontend desi
 | [7. Roles & Permissions](architecture/roles-and-permissions/) | The custom role catalog and permission checks built on top of Chapter 6 |
 | [8. GitHub Integration](architecture/github-integration/) | Connecting repos, ingesting webhooks, the worker pipeline |
 | [9. Vector DB & LLM Integration](architecture/vector-search-and-llm/) | Embeddings, retrieval, the RAG bot, and async docs generation |
-| [10. Frontend Design Strategy](frontend/design-strategy/) | The UI/UX direction `apps/web` is built toward |
+| [10. Worker Architecture](architecture/worker-architecture/) | How apps/worker actually processes ingestion jobs — idempotency, the graph writer, repository resolution |
+| [11. Frontend Design Strategy](frontend/design-strategy/) | The UI/UX direction `apps/web` is built toward |
 
 ### Part III · Working on Aether
 
 | Chapter | What it covers |
 | --- | --- |
-| [11. Developer Workflow](working-on-aether/developer-workflow/) | Branching, local commands, PR checks day to day |
-| [12. Testing Strategy](working-on-aether/testing-strategy/) | What to test, where, and how CI enforces it |
-| [13. Contributing](working-on-aether/contributing/) | The TDD workflow this project expects from every change |
-| [14. Code of Conduct](working-on-aether/code-of-conduct/) | Expected behavior for anyone working in this repo |
+| [12. Developer Workflow](working-on-aether/developer-workflow/) | Branching, local commands, PR checks day to day |
+| [13. Testing Strategy](working-on-aether/testing-strategy/) | What to test, where, and how CI enforces it |
+| [14. Contributing](working-on-aether/contributing/) | The TDD workflow this project expects from every change |
+| [15. Code of Conduct](working-on-aether/code-of-conduct/) | Expected behavior for anyone working in this repo |
 
 ### Appendix
 

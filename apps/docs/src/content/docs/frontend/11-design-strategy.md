@@ -1,10 +1,10 @@
 ---
-title: 'Chapter 10: Frontend Design Strategy'
+title: 'Chapter 11: Frontend Design Strategy'
 description: UI/UX direction for apps/web, synthesized from six researched products — navigation, processing-state UI, dashboard vocabulary, color system, and billing UI.
 slug: frontend/design-strategy
 ---
 
-:::note[Chapter 10 · Part II — Architecture]
+:::note[Chapter 11 · Part II — Architecture]
 **What you'll learn:** the researched UI/UX direction `apps/web` is built toward — navigation shape, processing-state UI, dashboard vocabulary, color system. **Builds on:** [Chapter 4](/architecture/system-design/)'s data model. Written as a pre-implementation design proposal — much of the sidebar shell, status chips, and RBAC-gated navigation it proposes has since been built; treat this as the *why* behind those choices, not a live description of every current pixel.
 :::
 
@@ -80,4 +80,4 @@ Round 2: [linear.app/now/how-we-redesigned-the-linear-ui](https://linear.app/now
 
 ---
 
-**Continue to [Chapter 11: Developer Workflow](/working-on-aether/developer-workflow/)** — Part II covered what Aether *is*; Part III covers what it's like to actually work on it.
+**Continue to [Chapter 12: Developer Workflow](/working-on-aether/developer-workflow/)** — Part II covered what Aether *is*; Part III covers what it's like to actually work on it.

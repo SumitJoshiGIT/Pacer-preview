@@ -45,16 +45,17 @@ export default defineConfig({
             { label: 'Chapter 7: Roles & Permissions', link: '/architecture/roles-and-permissions/' },
             { label: 'Chapter 8: GitHub Integration', link: '/architecture/github-integration/' },
             { label: 'Chapter 9: Vector DB & LLM Integration', link: '/architecture/vector-search-and-llm/' },
-            { label: 'Chapter 10: Frontend Design Strategy', link: '/frontend/design-strategy/' },
+            { label: 'Chapter 10: Worker Architecture', link: '/architecture/worker-architecture/' },
+            { label: 'Chapter 11: Frontend Design Strategy', link: '/frontend/design-strategy/' },
           ],
         },
         {
           label: 'Part III · Working on Aether',
           items: [
-            { label: 'Chapter 11: Developer Workflow', link: '/working-on-aether/developer-workflow/' },
-            { label: 'Chapter 12: Testing Strategy', link: '/working-on-aether/testing-strategy/' },
-            { label: 'Chapter 13: Contributing', link: '/working-on-aether/contributing/' },
-            { label: 'Chapter 14: Code of Conduct', link: '/working-on-aether/code-of-conduct/' },
+            { label: 'Chapter 12: Developer Workflow', link: '/working-on-aether/developer-workflow/' },
+            { label: 'Chapter 13: Testing Strategy', link: '/working-on-aether/testing-strategy/' },
+            { label: 'Chapter 14: Contributing', link: '/working-on-aether/contributing/' },
+            { label: 'Chapter 15: Code of Conduct', link: '/working-on-aether/code-of-conduct/' },
           ],
         },
         {
