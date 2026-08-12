@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
+import { QueueModule } from './queue/queue.module';
 import { HealthModule } from './health/health.module';
 import { UserModule } from './user/user.module';
 import { ProjectModule } from './project/project.module';
@@ -12,6 +13,7 @@ import { NotificationModule } from './notification/notification.module';
 import { PaymentModule } from './payment/payment.module';
 import { OrgModule } from './org/org.module';
 import { GithubModule } from './github/github.module';
+import { GraphModule } from './graph/graph.module';
 import { RetrievalModule } from './retrieval/retrieval.module';
 import { TeamModule } from './team/team.module';
 import { InvitationModule } from './invitation/invitation.module';
@@ -21,6 +23,7 @@ import { NestModule } from '@nestjs/common';
 @Module({
   imports: [
     DatabaseModule,
+    QueueModule,
     HealthModule,
     UserModule,
     ProjectModule,
@@ -31,6 +34,7 @@ import { NestModule } from '@nestjs/common';
     PaymentModule,
     OrgModule,
     GithubModule,
+    GraphModule,
     RetrievalModule,
     TeamModule,
     InvitationModule,

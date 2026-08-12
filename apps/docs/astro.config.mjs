@@ -59,6 +59,12 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Part IV · Product Direction',
+          items: [
+            { label: 'Chapter 16: Collaboration & Impact Analytics', link: '/architecture/collaboration-and-impact-analytics/' },
+          ],
+        },
+        {
           label: 'Appendix',
           items: [
             { label: 'A: Final Project Report', link: '/appendix/final-report/' },

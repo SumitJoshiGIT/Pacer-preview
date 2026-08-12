@@ -1,7 +1,10 @@
 import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 import type { Pool } from 'pg';
+import type { Queue } from 'bullmq';
+import type { IngestionJob } from '@aetherintel/shared';
 import { PG_POOL } from '../database/database.module';
+import { INGESTION_QUEUE } from '../queue/queue.module';
 import { throwOnPgWriteError } from '../database/pg-errors';
 import { AddRepositoryDto } from './dto/add-repository.dto';
 import {
@@ -79,7 +82,10 @@ function pruneExpiredSessions(): void {
 
 @Injectable()
 export class GithubService {
-  constructor(@Inject(PG_POOL) private readonly pool: Pool) {}
+  constructor(
+    @Inject(PG_POOL) private readonly pool: Pool,
+    @Inject(INGESTION_QUEUE) private readonly ingestionQueue: Queue<IngestionJob>,
+  ) {}
 
   private get appSlug(): string {
     const slug = process.env.GITHUB_APP_SLUG;
@@ -154,10 +160,16 @@ export class GithubService {
   }
 
   /**
-   * Verified webhook event: claim idempotency, log to ingestion_events, and
-   * for installation events refresh that installation's cached repo list.
-   * No queue push in this pass — this is intake/logging only, per the
-   * decision not to build the worker-side consumer yet.
+   * Verified webhook event: claim idempotency, log to ingestion_events, for
+   * installation events refresh that installation's cached repo list, then
+   * enqueue an IngestionJob onto QUEUE_NAMES.ingestion for apps/worker to
+   * pick up. Deliberately does NOT mark the delivery done here — that's
+   * apps/worker's job (PostgresIdempotencyStore.markProcessed, once it has
+   * actually processed the event), per the intake-claims/worker-completes
+   * split documented in architecture/08-github-integration.md. This method
+   * only ever claims (sets status='processing'); if `.add()` throws (e.g.
+   * Redis down), the delivery stays claimable so GitHub's own webhook
+   * redelivery can retry the whole thing instead of the event being lost.
    */
   async handleWebhookEvent(eventType: string, deliveryId: string, payload: Record<string, unknown>): Promise<void> {
     const claimed = await this.claimDelivery(deliveryId);
@@ -167,6 +179,8 @@ export class GithubService {
 
     const installationId = extractInstallationId(payload);
     const repo = extractRepository(payload);
+    const action = typeof payload.action === 'string' ? payload.action : null;
+    const entityId = extractEntityId(eventType, payload);
 
     let orgId: string | undefined;
     if (installationId) {
@@ -176,6 +190,7 @@ export class GithubService {
       );
       orgId = result.rows[0]?.org_id ?? undefined;
     }
+    const tenantId = orgId ?? (installationId ? `installation:${installationId}` : 'unknown');
 
     await this.pool.query(
       `INSERT INTO ingestion_events
@@ -183,14 +198,14 @@ export class GithubService {
           github_repository_id, repository_full_name, installation_id, entity_id, payload, received_at)
        VALUES ($1, 'github', $2, $3, $4, $4, $5, $6, $7, $8, $9, now())`,
       [
-        orgId ?? (installationId ? `installation:${installationId}` : 'unknown'),
+        tenantId,
         eventType,
-        typeof payload.action === 'string' ? payload.action : null,
+        action,
         deliveryId,
         repo?.githubRepoId ?? null,
         repo?.fullName ?? null,
         installationId ?? null,
-        extractEntityId(eventType, payload),
+        entityId,
         JSON.stringify(payload),
       ],
     );
@@ -199,7 +214,23 @@ export class GithubService {
       await this.syncInstallationRepos(payload);
     }
 
-    await this.markDeliveryDone(deliveryId);
+    const job: IngestionJob = {
+      source: 'github',
+      eventType,
+      action,
+      tenantId,
+      deliveryId,
+      idempotencyKey: deliveryId,
+      repositoryId: repo ? Number(repo.githubRepoId) : null,
+      repositoryFullName: repo?.fullName ?? null,
+      installationId: installationId ? Number(installationId) : null,
+      entityId,
+      payload,
+      receivedAt: new Date().toISOString(),
+    };
+    // deliveryId as the BullMQ jobId gives free producer-side dedup — .add()
+    // with an existing jobId is a no-op, so a retried claim can't double-enqueue.
+    await this.ingestionQueue.add('github-event', job, { jobId: deliveryId });
   }
 
   private async claimDelivery(deliveryId: string): Promise<boolean> {
@@ -213,13 +244,6 @@ export class GithubService {
       [deliveryId],
     );
     return (result.rowCount ?? 0) > 0;
-  }
-
-  private async markDeliveryDone(deliveryId: string): Promise<void> {
-    await this.pool.query(
-      `UPDATE ingestion_idempotency SET status = 'done', completed_at = now() WHERE delivery_id = $1`,
-      [deliveryId],
-    );
   }
 
   private async syncInstallationRepos(payload: Record<string, unknown>): Promise<void> {

@@ -1,12 +1,20 @@
 import { config } from "dotenv";
-import { loadWorkerConfig } from "./config.js";
-import { createIngestionWorker } from "./worker.js";
-import { createDocsGenerationWorker } from "./docs-generation-worker.js";
 
 // dotenv's default lookup (relative to process.cwd()) is enough here since
 // `pnpm --filter @aetherintel/worker dev` and the Dockerfile's `node
 // dist/index.js` both run with cwd = apps/worker, right where .env lives.
 config();
+
+// Dynamic imports, run only after config() populates process.env: ESM
+// hoists static imports ahead of this file's own top-level code, so a
+// static import here would let modules that read process.env at import
+// time (pipeline/pool.ts's `new Pool(...)`) see it still unset — this bit
+// the `tsx watch` dev path specifically (silent SASL auth failures on every
+// DB call), since the `-r dotenv/config` preload the Dockerfile/nohup path
+// uses has no equivalent when tsx runs the file directly.
+const { loadWorkerConfig } = await import("./config.js");
+const { createIngestionWorker } = await import("./worker.js");
+const { createDocsGenerationWorker } = await import("./docs-generation-worker.js");
 
 const workerConfig = loadWorkerConfig();
 const worker = createIngestionWorker(workerConfig);

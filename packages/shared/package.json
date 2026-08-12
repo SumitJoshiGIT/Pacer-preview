@@ -12,6 +12,7 @@
   "dependencies": {
     "@anthropic-ai/sdk": "^0.116.0",
     "@google/genai": "^2.16.0",
+    "jose": "^5.9.6",
     "openai": "^7.4.0",
     "voyageai": "^0.4.0"
   },

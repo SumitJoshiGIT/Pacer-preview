@@ -29,6 +29,10 @@ import { LeaveProjectAlertDialog } from "./leave-project-alert-dialog";
 import { ProjectGithubSection } from "./project-github-section";
 import { ProjectTeamDialog } from "./project-team-dialog";
 import { ProjectAnalyticsSection } from "./project-analytics-section";
+import { ProjectCodeGraphSection } from "./project-code-graph-section";
+import { ProjectOwnershipSection } from "./project-ownership-section";
+import { ProjectImpactSection } from "./project-impact-section";
+import { ProjectGraphCanvasSection } from "./project-graph-canvas-section";
 
 const PROJECT_STATUS_CHIP: Record<ProjectStatus, { status: Status; label: string }> = {
   draft: { status: "warning", label: "Draft" },
@@ -55,6 +59,15 @@ export function ProjectDetailSection({ projectId }: { projectId: string }) {
   const [formError, setFormError] = useState<string | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [leaveError, setLeaveError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState("dashboard");
+  // Shared with the Graph canvas tab, so clicking a file node there can jump
+  // straight to its commit history/discussion view in the Code Graph tab.
+  const [selectedFilePath, setSelectedFilePath] = useState<string | null>(null);
+
+  function jumpToFile(path: string) {
+    setSelectedFilePath(path);
+    setActiveTab("code-graph");
+  }
 
   const query = useQuery({
     queryKey: projectKeys.detail(projectId),
@@ -163,15 +176,31 @@ export function ProjectDetailSection({ projectId }: { projectId: string }) {
         </div>
       </div>
 
-      <Tabs defaultValue="dashboard">
+      <Tabs value={activeTab} onValueChange={setActiveTab}>
         <TabsList>
           <TabsTrigger value="dashboard">Dashboard</TabsTrigger>
+          <TabsTrigger value="code-graph">Code Graph</TabsTrigger>
+          <TabsTrigger value="graph-canvas">Graph</TabsTrigger>
+          <TabsTrigger value="insights">Insights</TabsTrigger>
           <TabsTrigger value="analytics">Analytics</TabsTrigger>
           <TabsTrigger value="settings">Settings</TabsTrigger>
         </TabsList>
 
         <TabsContent value="dashboard" className="mt-4">
           <ProjectGithubSection project={project} />
+        </TabsContent>
+
+        <TabsContent value="code-graph" className="mt-4">
+          <ProjectCodeGraphSection project={project} selectedPath={selectedFilePath} onSelectFile={setSelectedFilePath} />
+        </TabsContent>
+
+        <TabsContent value="graph-canvas" className="mt-4">
+          <ProjectGraphCanvasSection project={project} onSelectFile={jumpToFile} />
+        </TabsContent>
+
+        <TabsContent value="insights" className="mt-4 space-y-4">
+          <ProjectOwnershipSection project={project} />
+          <ProjectImpactSection project={project} />
         </TabsContent>
 
         <TabsContent value="analytics" className="mt-4">
