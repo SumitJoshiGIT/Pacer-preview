@@ -75,6 +75,17 @@ flowchart TB
 | --- | --- |
 | FR-4.1 | Answer channel questions with hybrid retrieval and citations to messages + code |
 
+### Collaboration & impact analytics
+
+Market-researched, not speculative — see [Chapter 16](/architecture/collaboration-and-impact-analytics/) for the competitive research (Sourcegraph, CodeScene, GitClear, LinearB/Swarmia/Jellyfish/DX, CodeStream/Swimm) this group is derived from.
+
+| ID | Requirement |
+| --- | --- |
+| FR-5.1 | Anchor PR/issue/review discussion threads to the specific diff hunk they reference, not just the file, so context survives renames and moves |
+| FR-5.2 | Compute an explainable, componentized impact score per author per code area — every score must be traceable to its inputs, never a single opaque number |
+| FR-5.3 | Surface bus factor / knowledge concentration ("knowledge islands") per file and directory, distinct from and prioritized over general "developer performance" scoring |
+| FR-5.4 | Unify navigation, conversation, and analytics in one graph — selecting a hotspot or impact score opens directly into that file's real tree, history, and discussion thread |
+
 ## Non-functional requirements
 
 | ID | Target |
@@ -87,6 +98,7 @@ flowchart TB
 | NFR-2.3 | Encrypt OAuth tokens at rest (AES-256) |
 | NFR-3.1 | Full stack runnable via Docker Compose |
 | NFR-3.2 | On LLM failure, fall back to cached retrieval; never drop webhooks |
+| NFR-4.1 | Individual-level impact/contribution data is never exposed as a cross-team leaderboard or ranking, and every score shown to a user must be traceable to its component inputs — no opaque single numbers |
 
 ## Stack
 
@@ -104,6 +116,8 @@ flowchart TB
 | --- | --- |
 | AST | Abstract syntax tree of source |
 | Bus factor | Minimum people who must leave before a module stalls |
+| Knowledge island | A file/module where ≥95% of authorship traces to one person |
+| Diff hunk | A contiguous block of changed lines within a file's diff — the anchor unit for FR-5.1 |
 | RAG | Retrieval-augmented generation |
 | RBAC | Role-based access control |
 | Knowledge decay | Loss of system understanding from stale docs or turnover |
@@ -111,6 +125,7 @@ flowchart TB
 ## Related docs
 
 - [GitHub Integration](/architecture/github-integration/) — FR1 data flow in depth
+- [Collaboration & Impact Analytics](/architecture/collaboration-and-impact-analytics/) — FR5 design in depth
 - [Repository Map](/orientation/repository-map/) — monorepo layout
 - [Final Project Report](/appendix/final-report/) — timeline and ownership
 

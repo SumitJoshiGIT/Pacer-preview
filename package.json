@@ -15,6 +15,7 @@
     "test:api": "pnpm --filter @aetherintel/api test",
     "lint": "eslint . --ext .ts,.tsx",
     "ci": "pnpm run typecheck && pnpm run build && pnpm run test && pnpm run test:api",
+    "simulate:github": "tsx scripts/simulate-github-activity.ts",
     "commit": "pnpm exec git-cz"
   },
   "devDependencies": {

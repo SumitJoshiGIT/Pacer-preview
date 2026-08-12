@@ -359,9 +359,13 @@ Every `OrgRolesGuard(...)` entry in the Auth column below is this table as origi
 | `POST` | `/webhooks/slack` | **public**, Slack signing secret verified | Slack/Discord event ingress |
 | `GET` | `/projects/{projectId}/repository` | bearer | Repo state, `head_sha`, webhook health |
 | `POST` | `/projects/{projectId}/repository/index` | bearer + `OrgRolesGuard(admin, lead)` | Start indexing, gated by `subscriptions.status` |
-| `GET` | `/projects/{projectId}/graph/ownership` | bearer | Bus-factor / ownership graph (FR-3.1) |
+| `GET` | `/projects/{projectId}/graph/tree` | bearer | **Shipped** — accumulated file tree, folded from every commit's diff (`GraphService.getFileTree`) |
+| `GET` | `/projects/{projectId}/graph/files/history` | bearer | **Shipped** — per-file commit history (`GraphService.getFileHistory`) |
+| `GET` | `/projects/{projectId}/graph/ownership` | bearer | Bus-factor / knowledge-distribution graph (FR-3.1, FR-5.3 — design in [Chapter 16](/architecture/collaboration-and-impact-analytics/)) |
 | `GET` | `/projects/{projectId}/graph/debt-heatmap` | bearer | Churn vs. support volume (FR-3.2) |
 | `GET` | `/projects/{projectId}/graph/blast-radius?nodeId=` | bearer | Downstream dependents of a module (FR-3.3) |
+| `GET` | `/projects/{projectId}/graph/tree/{nodeId}/discussions` | bearer | Diff-hunk-anchored discussion thread (FR-5.1 — see [Chapter 16](/architecture/collaboration-and-impact-analytics/)) |
+| `GET` | `/projects/{projectId}/graph/impact?window=` | bearer | Explainable per-author impact scores (FR-5.2 — see [Chapter 16](/architecture/collaboration-and-impact-analytics/)) |
 | `POST` | `/query` | bearer | Hybrid retrieval with citations, used by dashboard + bot (FR-4.1) |
 | `GET/POST` | `/projects/{projectId}/docs-review-queue` | bearer + `OrgRolesGuard(admin, lead)` | Approve/edit/reject AI-generated docs before permanent index (FR-3.4) |
 

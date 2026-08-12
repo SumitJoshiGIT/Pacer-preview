@@ -5,6 +5,6 @@ dist
 .env.prod
 .DS_Store
 coverage
-
+/tmp
 .dev
 docker-compose.override.yml

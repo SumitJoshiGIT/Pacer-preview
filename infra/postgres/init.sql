@@ -542,6 +542,12 @@ CREATE TABLE IF NOT EXISTS commit_trees (   -- immutable, commit-scoped snapshot
   commit_sha TEXT NOT NULL,
   parent_sha TEXT,
   authored_at TIMESTAMPTZ,
+  -- From GitHub's push payload head_commit.author for push events (real,
+  -- per-commit) or pull_request.user for PR opened/synchronize events (a
+  -- best-effort proxy — the PR's opener, not necessarily every commit's
+  -- actual author; email is unavailable in that case, left null).
+  author_name TEXT,
+  author_email TEXT,
   UNIQUE (repository_id, commit_sha)
 );
 
@@ -560,9 +566,33 @@ CREATE INDEX IF NOT EXISTS entities_by_hash ON tree_nodes (node_hash);
 CREATE TABLE IF NOT EXISTS dependency_edges (
   from_node_id UUID NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
   to_node_id UUID NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
-  edge_type TEXT NOT NULL,            -- 'imports', 'calls', 'owns', ...
+  edge_type TEXT NOT NULL,            -- 'imports' (file-level), 'uses' (symbol-level), 'calls', 'owns', ...
+  label TEXT,                         -- human-readable specifics, e.g. the imported name for a 'uses' edge
   PRIMARY KEY (from_node_id, to_node_id, edge_type)
 );
+
+-- FR-5.1 (Chapter 16 Design 1): PR/issue conversation anchored to a code
+-- section, not just a file. Only pull_request_review_comment webhooks carry
+-- a real path/line anchor (plain issue_comment and pull_request_review have
+-- none), so 'review_comment' is the only source populated today — the
+-- others are named for forward compatibility, not currently written.
+-- embedding_id is a plain column, not a FK, matching tree_nodes.embedding_id
+-- above: the id is computed deterministically regardless of whether the
+-- embeddings row exists yet (LLM work is currently deferred).
+CREATE TABLE IF NOT EXISTS tree_node_discussions (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  tree_node_id UUID NOT NULL REFERENCES tree_nodes(id) ON DELETE CASCADE,
+  source TEXT NOT NULL CHECK (source IN ('pr_comment', 'issue_comment', 'review_comment')),
+  external_id TEXT NOT NULL,          -- GitHub comment id — idempotency key on webhook redelivery
+  hunk_start_line INTEGER,
+  hunk_end_line INTEGER,
+  author_name TEXT,
+  author_email TEXT,
+  embedding_id TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (source, external_id)
+);
+CREATE INDEX IF NOT EXISTS discussions_by_tree_node ON tree_node_discussions (tree_node_id);
 
 -- embedding_id = hash(repo_id + commit_sha + file_path + node_hash + source_type),
 -- computed deterministically by computeEmbeddingId() in

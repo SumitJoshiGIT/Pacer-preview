@@ -5,7 +5,7 @@ slug: working-on-aether/code-of-conduct
 ---
 
 :::note[Chapter 15 · Part III — Working on Aether]
-**What you'll learn:** expected behavior and how to report a violation. Short, and the last chapter of the main course — the Appendix that follows is reference material, not a continuing narrative.
+**What you'll learn:** expected behavior and how to report a violation. Short, and the last chapter of "how the codebase and its process work today" — Part IV that follows is where the design goes next.
 :::
 
 Keep collaboration professional, respectful, and focused on shipping good software.
@@ -37,4 +37,4 @@ Applies to code review, issues, pull requests, chats, and any contribution-relat
 
 ---
 
-That's the course. From here: the [Appendix](/appendix/final-report/) has the project report and ready-to-use [agent prompts](/appendix/agent-prompts/) — reference material, come back to either any time.
+**Continue to [Chapter 16: Collaboration & Impact Analytics](/architecture/collaboration-and-impact-analytics/)** — where the design goes next: market-researched features for navigating, discussing, and understanding who's doing what in a codebase.

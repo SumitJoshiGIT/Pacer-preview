@@ -3,10 +3,12 @@ import { createHmac } from 'node:crypto';
 import { NotFoundException } from '@nestjs/common';
 import { GithubService } from './github.service';
 import { PG_POOL } from '../database/database.module';
+import { INGESTION_QUEUE } from '../queue/queue.module';
 
 describe('GithubService', () => {
   let service: GithubService;
   const query = jest.fn();
+  const queueAdd = jest.fn();
   const ORIGINAL_ENV = process.env;
 
   beforeEach(async () => {
@@ -18,7 +20,11 @@ describe('GithubService', () => {
     };
 
     const module: TestingModule = await Test.createTestingModule({
-      providers: [GithubService, { provide: PG_POOL, useValue: { query } }],
+      providers: [
+        GithubService,
+        { provide: PG_POOL, useValue: { query } },
+        { provide: INGESTION_QUEUE, useValue: { add: queueAdd } },
+      ],
     }).compile();
 
     service = module.get<GithubService>(GithubService);
@@ -169,12 +175,12 @@ describe('GithubService', () => {
       });
 
       expect(query).toHaveBeenCalledTimes(1);
+      expect(queueAdd).not.toHaveBeenCalled();
     });
 
     it('extracts the commit SHA as entity_id for a push event', async () => {
       mockClaimSucceeds();
       query.mockResolvedValueOnce({ rows: [] }); // ingestion_events insert
-      query.mockResolvedValueOnce({ rowCount: 1 }); // markDeliveryDone
 
       await service.handleWebhookEvent('push', 'delivery-1', {
         after: 'sha-abc',
@@ -212,12 +218,31 @@ describe('GithubService', () => {
         installationId: null,
         entityId: 'sha-abc',
       });
+
+      expect(queueAdd).toHaveBeenCalledTimes(1);
+      expect(queueAdd).toHaveBeenCalledWith(
+        'github-event',
+        expect.objectContaining({
+          source: 'github',
+          eventType: 'push',
+          deliveryId: 'delivery-1',
+          idempotencyKey: 'delivery-1',
+          repositoryId: 42,
+          repositoryFullName: 'org/repo',
+          installationId: null,
+          entityId: 'sha-abc',
+        }),
+        { jobId: 'delivery-1' },
+      );
+      // repositoryId/installationId must be numbers, not the string form the
+      // ingestion_events INSERT above uses (Postgres BIGINT -> pg returns string).
+      const enqueuedJob = queueAdd.mock.calls[0][1];
+      expect(typeof enqueuedJob.repositoryId).toBe('number');
     });
 
     it('extracts the PR number as entity_id for a pull_request event', async () => {
       mockClaimSucceeds();
       query.mockResolvedValueOnce({ rows: [] });
-      query.mockResolvedValueOnce({ rowCount: 1 });
 
       await service.handleWebhookEvent('pull_request', 'delivery-2', {
         action: 'opened',
@@ -227,12 +252,17 @@ describe('GithubService', () => {
       const [, , action, , , , , entityId] = query.mock.calls[1][1];
       expect(action).toBe('opened');
       expect(entityId).toBe('7');
+
+      expect(queueAdd).toHaveBeenCalledWith(
+        'github-event',
+        expect.objectContaining({ eventType: 'pull_request', action: 'opened', entityId: '7' }),
+        { jobId: 'delivery-2' },
+      );
     });
 
     it('extracts the issue number as entity_id for an issue_comment event', async () => {
       mockClaimSucceeds();
       query.mockResolvedValueOnce({ rows: [] });
-      query.mockResolvedValueOnce({ rowCount: 1 });
 
       await service.handleWebhookEvent('issue_comment', 'delivery-3', {
         issue: { number: 99 },
@@ -246,7 +276,6 @@ describe('GithubService', () => {
       mockClaimSucceeds();
       query.mockResolvedValueOnce({ rows: [{ org_id: 'org-9' }] }); // github_installations lookup
       query.mockResolvedValueOnce({ rows: [] }); // ingestion_events insert
-      query.mockResolvedValueOnce({ rowCount: 1 }); // markDeliveryDone
 
       await service.handleWebhookEvent('issues', 'delivery-4', {
         installation: { id: 555 },
@@ -262,7 +291,6 @@ describe('GithubService', () => {
       mockClaimSucceeds();
       query.mockResolvedValueOnce({ rows: [] }); // github_installations lookup — no match
       query.mockResolvedValueOnce({ rows: [] }); // ingestion_events insert
-      query.mockResolvedValueOnce({ rowCount: 1 }); // markDeliveryDone
 
       await service.handleWebhookEvent('issues', 'delivery-5', {
         installation: { id: 777 },
@@ -273,14 +301,13 @@ describe('GithubService', () => {
       expect(insertCall[1][0]).toBe('installation:777');
     });
 
-    it('syncs installation repos and marks the delivery done for an installation event', async () => {
+    it('syncs installation repos and enqueues the ingestion job for an installation event', async () => {
       mockClaimSucceeds();
       query.mockResolvedValueOnce({ rows: [] }); // github_installations org_id lookup (installationId present)
       query.mockResolvedValueOnce({ rows: [] }); // ingestion_events insert
       query.mockResolvedValueOnce({ rows: [] }); // github_installations upsert (syncInstallationRepos)
       query.mockResolvedValueOnce({ rows: [{ available_repos: [] }] }); // existing available_repos lookup
       query.mockResolvedValueOnce({ rows: [] }); // github_installations available_repos update
-      query.mockResolvedValueOnce({ rowCount: 1 }); // markDeliveryDone
 
       await service.handleWebhookEvent('installation', 'delivery-6', {
         action: 'created',
@@ -291,12 +318,33 @@ describe('GithubService', () => {
         repositories: [{ id: 1, full_name: 'acme/repo-a' }],
       });
 
-      expect(query).toHaveBeenCalledTimes(7);
+      expect(query).toHaveBeenCalledTimes(6);
       const updateCall = query.mock.calls[5];
       const storedRepos = JSON.parse(updateCall[1][1]);
       expect(storedRepos).toEqual([
         { githubRepoId: '1', fullName: 'acme/repo-a', installationId: '555' },
       ]);
+
+      expect(queueAdd).toHaveBeenCalledWith(
+        'github-event',
+        expect.objectContaining({ eventType: 'installation', installationId: 555 }),
+        { jobId: 'delivery-6' },
+      );
+    });
+
+    it('propagates a queue failure, leaving the delivery claimable for redelivery', async () => {
+      mockClaimSucceeds();
+      query.mockResolvedValueOnce({ rows: [] }); // ingestion_events insert
+      queueAdd.mockRejectedValueOnce(new Error('redis unreachable'));
+
+      await expect(
+        service.handleWebhookEvent('push', 'delivery-7', { after: 'sha-xyz' }),
+      ).rejects.toThrow('redis unreachable');
+
+      // claimDelivery + ingestion_events insert only — nothing marks this
+      // delivery 'done' on apps/api's side, so a GitHub redelivery can
+      // re-claim (status is still 'processing') and retry the enqueue.
+      expect(query).toHaveBeenCalledTimes(2);
     });
   });
 

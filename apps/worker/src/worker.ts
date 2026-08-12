@@ -5,6 +5,7 @@ import { processGithubEvent } from "./processors/github.js";
 import { processSlackEvent } from "./processors/slack.js";
 import { PostgresIdempotencyStore } from "./pipeline/idempotency.js";
 import { DeadLetterQueue } from "./pipeline/dead-letter.js";
+import { notifyIngestionComplete, type IngestionNotificationIntent } from "./pipeline/notifier.js";
 import { pool } from "./pipeline/pool.js";
 import type { WorkerConfig } from "./config.js";
 
@@ -26,8 +27,10 @@ export function createIngestionWorker(config: WorkerConfig): Worker<IngestionJob
         return;
       }
 
+      let notifyIntent: IngestionNotificationIntent | null = null;
+
       if (data.source === "github") {
-        await processGithubEvent(data);
+        notifyIntent = await processGithubEvent(data);
       } else if (data.source === "slack" || data.source === "discord") {
         await processSlackEvent(data);
       } else {
@@ -35,6 +38,20 @@ export function createIngestionWorker(config: WorkerConfig): Worker<IngestionJob
       }
 
       await idempotency.markProcessed(data.deliveryId);
+
+      // Deliberately after markProcessed: a retry that re-enters this job
+      // will short-circuit on the hasProcessed() check above before ever
+      // reaching here, so this can't double-notify. .catch() (not a throw)
+      // because a notification failure must not fail an already-successful
+      // ingestion job or waste a BullMQ retry attempt on nothing.
+      if (notifyIntent) {
+        await notifyIngestionComplete(pool, notifyIntent).catch((notifyError) => {
+          console.error("[worker] failed to write ingestion notification", {
+            deliveryId: data.deliveryId,
+            notifyError
+          });
+        });
+      }
     },
     { connection, concurrency: config.concurrency }
   );

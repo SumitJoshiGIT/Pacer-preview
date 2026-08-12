@@ -32,9 +32,10 @@ services:
     environment:
       # Overrides apps/api/.env's localhost-based default (correct for
       # running this app locally against dockerized infra, per the README
-      # quick start) — inside this network, postgres is only reachable by
-      # its service name, not localhost.
+      # quick start) — inside this network, postgres/redis are only
+      # reachable by their service names, not localhost.
       POSTGRES_URL: postgresql://postgres:postgres@postgres:5432/aetherintel
+      REDIS_URL: redis://redis:6379
     depends_on:
       - redis
       - postgres
