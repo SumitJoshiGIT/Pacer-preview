@@ -302,6 +302,33 @@ CREATE TABLE IF NOT EXISTS tasks (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Chat conversations over the retrieval/RAG endpoint (apps/api/src/retrieval/).
+-- user_id scoping (not just project_id) is deliberate — each project member
+-- gets their own independent conversation list, mirroring notifications'
+-- per-user scoping combined with tasks' per-project scoping. Enforced in
+-- ConversationService (WHERE user_id = $currentUser), not PermissionsGuard,
+-- which only checks org/project role, not row-level ownership.
+CREATE TABLE IF NOT EXISTS conversations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  title TEXT NOT NULL DEFAULT 'New conversation',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS conversations_by_project_user ON conversations (project_id, user_id, updated_at DESC);
+
+CREATE TABLE IF NOT EXISTS conversation_messages (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id UUID NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+  content TEXT NOT NULL,
+  citations JSONB NOT NULL DEFAULT '[]'::jsonb,
+  synthesized BOOLEAN NOT NULL DEFAULT true,  -- false = NFR-3.2 fallback fired for this turn
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS conversation_messages_by_conversation ON conversation_messages (conversation_id, created_at);
+
 CREATE TABLE IF NOT EXISTS files (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
@@ -603,9 +630,86 @@ CREATE TABLE IF NOT EXISTS embeddings (
   repo_id UUID NOT NULL REFERENCES repositories(id) ON DELETE CASCADE,
   source_type TEXT NOT NULL,          -- 'code' | 'pr' | 'issue' | 'comment' | 'review' | 'chat'
   metadata JSONB NOT NULL,            -- repo, commit_sha, path, symbol, author
+  text TEXT NOT NULL,                 -- the source text the vector was computed from, for retrieval to cite back
   vector VECTOR(1024) NOT NULL        -- voyage-code-3 output dim, see docs/architecture/llm-integration.md §1
 );
 CREATE INDEX IF NOT EXISTS embeddings_ivfflat ON embeddings USING ivfflat (vector vector_cosine_ops);
+
+-- =========================================================================
+-- Slack bot (apps/api: slack module; apps/worker: slack-query processor)
+-- =========================================================================
+
+-- One row per Slack workspace (team) install, org-scoped — mirrors
+-- github_installations exactly. Unlike GitHub's integration, this DOES store
+-- a real secret at rest: outbound chat.postMessage calls need the bot
+-- token, so there's nowhere to defer to an env var the way GITHUB_APP_KEY
+-- is. Encrypted via packages/shared/src/crypto/encryption.ts (AES-256-GCM,
+-- this codebase's first at-rest-secret encryption) — never stored plaintext.
+CREATE TABLE IF NOT EXISTS slack_installations (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  team_id TEXT NOT NULL,
+  team_name TEXT,
+  bot_user_id TEXT NOT NULL,
+  bot_access_token_encrypted TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (org_id, team_id)
+);
+
+-- Binds one Slack channel to one project, so an @mention/DM arriving in that
+-- channel knows which repo's retrieval index to query. Created via the web
+-- UI (paste a channel ID) — no slash-command parser needed for this.
+CREATE TABLE IF NOT EXISTS slack_channel_projects (
+  channel_id TEXT PRIMARY KEY,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  slack_installation_id UUID NOT NULL REFERENCES slack_installations(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Git-commit-author -> Slack-user, so the bot can @mention a real owner
+-- instead of just naming them in text. Populated automatically right after
+-- OAuth install completes (SlackService.linkIdentities), by matching Slack
+-- workspace members' emails against commit_trees.author_email — NOT joined
+-- against this app's own `users` table, since most git contributors never
+-- sign into Aether at all. Only catches push-derived identities with a real
+-- (non-noreply) email; PR/review-only contributors with no email on record
+-- stay unlinked — a named limitation, not a bug, see the Slack bot plan.
+CREATE TABLE IF NOT EXISTS slack_identity_links (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  git_author_email TEXT NOT NULL,
+  slack_user_id TEXT NOT NULL,
+  slack_user_email TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (org_id, git_author_email)
+);
+
+-- =========================================================================
+-- Bring-your-own-model (apps/api: llm-config module; packages/shared/src/llm)
+-- =========================================================================
+
+-- One active synthesis-provider config per org (UNIQUE(org_id) — an org
+-- picks one provider, not a library of saved-but-inactive ones). Absent for
+-- an org entirely means "use the operator's env-based default" —
+-- RetrievalService.synthesize() treats a missing row as no override, so
+-- this table being empty is the same behavior as before this feature
+-- existed. api_key_encrypted follows the same at-rest-encryption pattern as
+-- slack_installations.bot_access_token_encrypted (packages/shared/src/
+-- crypto/encryption.ts); null for providers that don't need one (e.g. an
+-- unauthenticated local Ollama). base_url is required for ollama
+-- (self-hosted, no fixed endpoint) and null for the 4 hosted SaaS providers.
+CREATE TABLE IF NOT EXISTS llm_provider_configs (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  org_id UUID NOT NULL REFERENCES orgs(id) ON DELETE CASCADE,
+  provider TEXT NOT NULL CHECK (provider IN ('claude', 'gemini', 'openai', 'deepseek', 'ollama')),
+  model TEXT,
+  api_key_encrypted TEXT,
+  base_url TEXT,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (org_id)
+);
 
 -- =========================================================================
 -- Billing (apps/api: payment module, Razorpay)

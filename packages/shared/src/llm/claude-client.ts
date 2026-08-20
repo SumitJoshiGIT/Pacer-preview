@@ -7,6 +7,7 @@ import {
   type GenerateDocsSynthesisInput,
   type GenerateDocsSynthesisResult
 } from "./shared.js";
+import type { ProviderConfig } from "./provider.js";
 
 // Lazy, not module-load-time — same reasoning as voyage-client.ts's
 // getVoyageClient(): apps/api and apps/worker each load their own .env at
@@ -21,7 +22,15 @@ let client: Anthropic | undefined;
 // reference isn't available as a static top-level binding anymore.
 let AnthropicCtor: typeof Anthropic | undefined;
 
-async function getClaudeClient(): Promise<Anthropic> {
+async function getClaudeClient(config?: ProviderConfig): Promise<Anthropic> {
+  // A BYOM config always builds a fresh, uncached client — cheap (no
+  // network call at construction) and avoids one org's key leaking into
+  // another org's request via the shared module-scope singleton.
+  if (config) {
+    const mod = await import("@anthropic-ai/sdk");
+    AnthropicCtor = mod.default;
+    return new mod.default(config.apiKey ? { apiKey: config.apiKey } : undefined);
+  }
   if (!client) {
     const mod = await import("@anthropic-ai/sdk");
     AnthropicCtor = mod.default;
@@ -34,15 +43,16 @@ async function getClaudeClient(): Promise<Anthropic> {
 // sensitive Q&A path even when Claude is the selected provider (see
 // llm-integration.md §2's provider-comparison table). Still env-overridable
 // per-provider, independent of which provider RETRIEVAL_PROVIDER selects.
-function getRetrievalModel(): string {
-  return process.env.CLAUDE_RETRIEVAL_MODEL ?? "claude-haiku-4-5";
+// A BYOM config's own model override takes priority over both.
+function getRetrievalModel(config?: ProviderConfig): string {
+  return config?.model ?? process.env.CLAUDE_RETRIEVAL_MODEL ?? "claude-haiku-4-5";
 }
 
 // Opus, not Haiku/Sonnet — this path is async/infrequent, so quality beats
 // cost here specifically (per the user's own call: keep a stronger model
 // for docs generation regardless of which provider is cheapest overall).
-function getDocsGenerationModel(): string {
-  return process.env.CLAUDE_DOCS_GENERATION_MODEL ?? "claude-opus-5";
+function getDocsGenerationModel(config?: ProviderConfig): string {
+  return config?.model ?? process.env.CLAUDE_DOCS_GENERATION_MODEL ?? "claude-opus-5";
 }
 
 // AnthropicCtor is only unset here if getClaudeClient() never got as far as
@@ -80,11 +90,11 @@ async function* textDeltasFrom(stream: AsyncIterable<Anthropic.MessageStreamEven
  * own consumption loop in a second try/catch. Neither is done in this pass
  * — true of every provider client in this directory, not just this one.
  */
-export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<SynthesizeAnswerResult> {
+export async function synthesizeAnswer(input: SynthesizeAnswerInput, config?: ProviderConfig): Promise<SynthesizeAnswerResult> {
   const result = await runWithFallback(async () => {
-    const anthropic = await getClaudeClient();
+    const anthropic = await getClaudeClient(config);
     const stream = anthropic.messages.stream({
-      model: getRetrievalModel(),
+      model: getRetrievalModel(config),
       max_tokens: 1024,
       output_config: { effort: "low" },
       system: [
@@ -116,11 +126,11 @@ export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<Sy
  * llm-integration.md §4 for the flow and the open tree_nodes review-status
  * schema gap this feeds into.
  */
-export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput): Promise<GenerateDocsSynthesisResult> {
+export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput, config?: ProviderConfig): Promise<GenerateDocsSynthesisResult> {
   const result = await runWithFallback(async () => {
-    const anthropic = await getClaudeClient();
+    const anthropic = await getClaudeClient(config);
     const response = await anthropic.messages.create({
-      model: getDocsGenerationModel(),
+      model: getDocsGenerationModel(config),
       max_tokens: 4096,
       output_config: { effort: "high" },
       messages: [{ role: "user", content: `${input.prompt}\n\nContext:\n${input.context}` }]

@@ -8,11 +8,21 @@ import {
   type GenerateDocsSynthesisInput,
   type GenerateDocsSynthesisResult
 } from "./shared.js";
+import type { ProviderConfig } from "./provider.js";
 
 let client: OpenAI | undefined;
 let APIErrorCtor: typeof APIError | undefined;
 
-async function getOpenAIClient(): Promise<OpenAI> {
+async function getOpenAIClient(config?: ProviderConfig): Promise<OpenAI> {
+  if (config) {
+    const apiKey = config.apiKey ?? process.env.OPENAI_API_KEY;
+    if (!apiKey) {
+      throw new Error("OPENAI_API_KEY is not configured");
+    }
+    const mod = await import("openai");
+    APIErrorCtor = mod.APIError;
+    return new mod.default({ apiKey });
+  }
   if (!client) {
     const apiKey = process.env.OPENAI_API_KEY;
     if (!apiKey) {
@@ -29,12 +39,12 @@ async function getOpenAIClient(): Promise<OpenAI> {
 // pricing page ($0.05/$0.40 per 1M) as of Aug 2026, confirmed via
 // developers.openai.com/api/docs/pricing (this landscape moves fast —
 // re-check before assuming it's still cheapest).
-function getRetrievalModel(): string {
-  return process.env.OPENAI_RETRIEVAL_MODEL ?? "gpt-5-nano";
+function getRetrievalModel(config?: ProviderConfig): string {
+  return config?.model ?? process.env.OPENAI_RETRIEVAL_MODEL ?? "gpt-5-nano";
 }
 
-function getDocsGenerationModel(): string {
-  return process.env.OPENAI_DOCS_GENERATION_MODEL ?? "gpt-5.4";
+function getDocsGenerationModel(config?: ProviderConfig): string {
+  return config?.model ?? process.env.OPENAI_DOCS_GENERATION_MODEL ?? "gpt-5.4";
 }
 
 function isOpenAIError(err: unknown): boolean {
@@ -61,11 +71,11 @@ async function* textDeltasFrom(
  * broadly across the gpt-5.x family — not verified against a live nano/mini
  * call this pass (no API key in this environment).
  */
-export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<SynthesizeAnswerResult> {
+export async function synthesizeAnswer(input: SynthesizeAnswerInput, config?: ProviderConfig): Promise<SynthesizeAnswerResult> {
   const result = await runWithFallback(async () => {
-    const openai = await getOpenAIClient();
+    const openai = await getOpenAIClient(config);
     const stream = await openai.chat.completions.create({
-      model: getRetrievalModel(),
+      model: getRetrievalModel(config),
       max_completion_tokens: 1024,
       reasoning_effort: "low",
       stream: true,
@@ -83,11 +93,11 @@ export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<Sy
   return { ok: true, stream: result.value };
 }
 
-export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput): Promise<GenerateDocsSynthesisResult> {
+export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput, config?: ProviderConfig): Promise<GenerateDocsSynthesisResult> {
   const result = await runWithFallback(async () => {
-    const openai = await getOpenAIClient();
+    const openai = await getOpenAIClient(config);
     const response = await openai.chat.completions.create({
-      model: getDocsGenerationModel(),
+      model: getDocsGenerationModel(config),
       max_completion_tokens: 4096,
       reasoning_effort: "high",
       messages: [{ role: "user", content: `${input.prompt}\n\nContext:\n${input.context}` }]

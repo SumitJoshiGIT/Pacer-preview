@@ -395,7 +395,7 @@ async function processPullRequestEvent(job: GithubIngestionJob, repositoryId: st
     }
   }
 
-  if (process.env.VOYAGE_API_KEY) {
+  if (process.env.VOYAGE_API_KEY || process.env.MOCK_EMBEDDINGS === "true") {
     await embeddings.upsert([
       {
         embeddingId: computeEmbeddingId({
@@ -473,7 +473,7 @@ function extractIssueLikeText(job: GithubIngestionJob): string | undefined {
  * that keeps toTreeNodeInput's embeddingId computation ungated elsewhere in
  * this file.
  */
-async function processReviewCommentDiscussion(job: GithubIngestionJob, repositoryId: string): Promise<void> {
+async function processReviewCommentDiscussion(job: GithubIngestionJob, repositoryId: string, embeddingId: string): Promise<void> {
   const payload = parseRecord(job.payload);
   const comment = parseRecord(payload.comment);
   const pullRequest = parseRecord(payload.pull_request);
@@ -490,6 +490,10 @@ async function processReviewCommentDiscussion(job: GithubIngestionJob, repositor
     return;
   }
 
+  // embeddingId is computed once by the caller (processIssueLikeEvent) and
+  // passed in here, rather than computed independently — this discussion
+  // anchor and the embeddings row for the same review comment must share one
+  // real id, or graph traversal can never join them back together.
   const treeNodeId = await graphStore.findTreeNodeId(repositoryId, headSha, path);
   if (!treeNodeId) {
     console.warn("[worker][github] no tree_node found for review comment's path — skipping discussion anchor", {
@@ -512,13 +516,7 @@ async function processReviewCommentDiscussion(job: GithubIngestionJob, repositor
     hunkEndLine,
     authorName: typeof user.login === "string" ? user.login : null,
     authorEmail: null,
-    embeddingId: computeEmbeddingId({
-      repoId: repositoryId,
-      commitSha: headSha,
-      filePath: path,
-      nodeHash: externalId,
-      sourceType: "comment"
-    })
+    embeddingId
   };
   await graphStore.insertDiscussion(discussion);
 }
@@ -532,13 +530,26 @@ async function processIssueLikeEvent(job: GithubIngestionJob, repositoryId: stri
     entityId: job.entityId
   });
 
+  const sourceType = job.eventType === "issues" ? "issue" : job.eventType.includes("review") ? "review" : "comment";
+  // Computed once, up front, so processReviewCommentDiscussion's discussion
+  // anchor and the embeddings row below always share one real id — they used
+  // to be computed independently and could never join back together.
+  const embeddingId = computeEmbeddingId({
+    repoId: repositoryId,
+    commitSha: "n/a",
+    filePath: `${job.eventType}/${job.entityId ?? "unknown"}`,
+    nodeHash: job.deliveryId,
+    sourceType
+  });
+
   if (job.eventType === "pull_request_review_comment") {
-    await processReviewCommentDiscussion(job, repositoryId);
+    await processReviewCommentDiscussion(job, repositoryId, embeddingId);
   }
 
-  if (!process.env.VOYAGE_API_KEY) {
-    // This function exists only to embed discussion text — with no key
-    // configured there's nothing else useful to do with it right now.
+  if (!process.env.VOYAGE_API_KEY && process.env.MOCK_EMBEDDINGS !== "true") {
+    // This function exists only to embed discussion text — with neither a
+    // real key nor mock mode configured there's nothing else useful to do
+    // with it right now.
     console.log("[worker][github] embeddings deferred (no VOYAGE_API_KEY) — skipping", {
       deliveryId: job.deliveryId,
       eventType: job.eventType
@@ -546,17 +557,9 @@ async function processIssueLikeEvent(job: GithubIngestionJob, repositoryId: stri
     return;
   }
 
-  const sourceType = job.eventType === "issues" ? "issue" : job.eventType.includes("review") ? "review" : "comment";
-
   await embeddings.upsert([
     {
-      embeddingId: computeEmbeddingId({
-        repoId: repositoryId,
-        commitSha: "n/a",
-        filePath: `${job.eventType}/${job.entityId ?? "unknown"}`,
-        nodeHash: job.deliveryId,
-        sourceType
-      }),
+      embeddingId,
       repoId: repositoryId,
       sourceType,
       metadata: { repo: job.repositoryFullName, eventType: job.eventType, action: job.action, entityId: job.entityId },
