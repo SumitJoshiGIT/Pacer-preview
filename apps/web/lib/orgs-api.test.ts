@@ -7,7 +7,7 @@ vi.mock("./api-client", async () => {
   return { ...actual, apiFetch };
 });
 
-import { createOrg, deleteOrg, getOrg, listOrgs, updateOrg } from "./orgs-api";
+import { createOrg, deleteOrg, getMyOrgPermissions, getOrg, listOrgs, updateOrg } from "./orgs-api";
 
 function jsonResponse(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status });
@@ -85,6 +85,14 @@ describe("orgs-api", () => {
       apiFetch.mockResolvedValue(new Response(null, { status: 204 }));
       await expect(deleteOrg("org-1")).resolves.toBeUndefined();
       expect(apiFetch).toHaveBeenCalledWith("/api/v1/orgs/org-1", { method: "DELETE" });
+    });
+  });
+
+  describe("getMyOrgPermissions", () => {
+    it("requests and unwraps the caller's effective permission keys", async () => {
+      apiFetch.mockResolvedValue(jsonResponse({ data: ["org:read", "org:ai:manage"] }));
+      await expect(getMyOrgPermissions("org-1")).resolves.toEqual(["org:read", "org:ai:manage"]);
+      expect(apiFetch).toHaveBeenCalledWith("/api/v1/orgs/org-1/permissions");
     });
   });
 });

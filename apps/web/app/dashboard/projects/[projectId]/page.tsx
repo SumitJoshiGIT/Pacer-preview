@@ -1,17 +1,11 @@
-import { ProjectDetailSection } from "@/components/projects/project-detail-section";
+import { ProjectGithubSection } from "@/components/projects/project-github-section";
 
-export default async function ProjectDetailPage({
+export default async function ProjectDashboardPage({
   params,
 }: {
   params: Promise<{ projectId: string }>;
 }) {
   const { projectId } = await params;
 
-  return (
-    <main className="p-8">
-      <div className="mx-auto max-w-5xl space-y-8">
-        <ProjectDetailSection projectId={projectId} />
-      </div>
-    </main>
-  );
+  return <ProjectGithubSection projectId={projectId} />;
 }

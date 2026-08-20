@@ -1,7 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { createQueryWrapper } from "@/test-utils/react-query";
-import type { Project } from "@/lib/projects-api";
 import type { ProjectGraph, Ownership, FileHistoryEntry, FileTreeEntry } from "@/lib/graph-api";
 
 const { getGraph, getOwnership, getFileHistory } = vi.hoisted(() => ({
@@ -14,12 +13,14 @@ vi.mock("@/lib/graph-api", async () => {
   return { ...actual, getGraph, getOwnership, getFileHistory };
 });
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+
 import { ProjectGraphCanvasSection, layoutTree } from "./project-graph-canvas-section";
 
-const project: Project = { id: "p-1", orgId: "org-1", name: "API", status: "active" };
+const projectId = "p-1";
 
 function renderSection(onSelectFile?: (path: string) => void) {
-  return render(<ProjectGraphCanvasSection project={project} onSelectFile={onSelectFile} />, { wrapper: createQueryWrapper() });
+  return render(<ProjectGraphCanvasSection projectId={projectId} onSelectFile={onSelectFile} />, { wrapper: createQueryWrapper() });
 }
 
 describe("ProjectGraphCanvasSection", () => {
@@ -227,7 +228,7 @@ function boxesOverlap(a: { x: number; y: number; width: number; height: number }
   return a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y;
 }
 
-const noopCallbacks = { onToggleDir: () => {}, onToggleFile: () => {}, emphasizedIds: null };
+const noopCallbacks = { onToggleDir: () => {}, onToggleFile: () => {}, emphasizedIds: null, selectedPath: null };
 
 describe("layoutTree", () => {
   it("puts sibling top-level directories at the same rank (x position)", () => {
@@ -279,5 +280,22 @@ describe("layoutTree", () => {
     expect(nodes.some((n) => n.id === "src/a.ts")).toBe(false);
     expect(positionedIds.has("src/a.ts")).toBe(false);
     expect(nodes.some((n) => n.id === "dir:src")).toBe(true);
+  });
+
+  it("marks only the file matching selectedPath as selected", () => {
+    const files: FileTreeEntry[] = [
+      { path: "src/a.ts", nodeType: "file", nodeHash: "h1", metrics: null, discussionCount: 0 },
+      { path: "src/b.ts", nodeType: "file", nodeHash: "h2", metrics: null, discussionCount: 0 },
+    ];
+
+    const { nodes } = layoutTree(files, new Map(), new Map(), new Map(), new Set(), new Set(), {
+      ...noopCallbacks,
+      selectedPath: "src/a.ts",
+    });
+
+    const a = nodes.find((n) => n.id === "src/a.ts")!;
+    const b = nodes.find((n) => n.id === "src/b.ts")!;
+    expect((a.data as { selected: boolean }).selected).toBe(true);
+    expect((b.data as { selected: boolean }).selected).toBe(false);
   });
 });

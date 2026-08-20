@@ -5,7 +5,6 @@ import { useQuery } from "@tanstack/react-query";
 import { Activity } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { getImpact, graphKeys, type ImpactEntry } from "@/lib/graph-api";
-import type { Project } from "@/lib/projects-api";
 
 function ownerLabel(entry: ImpactEntry): string {
   return entry.authorName ?? entry.authorEmail ?? "Unknown author";
@@ -40,10 +39,10 @@ function ImpactRow({ entry }: { entry: ImpactEntry }) {
   );
 }
 
-export function ProjectImpactSection({ project }: { project: Project }) {
+export function ProjectImpactSection({ projectId }: { projectId: string }) {
   const query = useQuery({
-    queryKey: graphKeys.impact(project.id),
-    queryFn: () => getImpact(project.id),
+    queryKey: graphKeys.impact(projectId),
+    queryFn: () => getImpact(projectId),
   });
 
   const groups = useMemo(() => (query.data ? groupByPathPrefix(query.data.entries) : []), [query.data]);

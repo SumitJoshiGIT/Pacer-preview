@@ -2,7 +2,6 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createQueryWrapper } from "@/test-utils/react-query";
-import type { Project } from "@/lib/projects-api";
 import type { GithubRepoCandidate, IngestionEventSummary, Repository } from "@/lib/github-api";
 
 const { getRepository, getCandidates, getEvents, getInstallUrl, addRepository, removeRepository } = vi.hoisted(() => ({
@@ -20,7 +19,7 @@ vi.mock("@/lib/github-api", async () => {
 
 import { ProjectGithubSection } from "./project-github-section";
 
-const project: Project = { id: "p-1", orgId: "org-1", name: "API", status: "active" };
+const projectId = "p-1";
 
 const repo: Repository = {
   id: "repo-1",
@@ -32,7 +31,7 @@ const repo: Repository = {
 };
 
 function renderSection() {
-  return render(<ProjectGithubSection project={project} />, { wrapper: createQueryWrapper() });
+  return render(<ProjectGithubSection projectId={projectId} />, { wrapper: createQueryWrapper() });
 }
 
 describe("ProjectGithubSection", () => {

@@ -3,7 +3,22 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef } from "react";
-import { Building2, CreditCard, FileText, FolderGit2, Inbox, LayoutGrid, Settings, Users } from "lucide-react";
+import {
+  ArrowLeft,
+  BarChart3,
+  Building2,
+  CreditCard,
+  FileText,
+  FolderGit2,
+  GitBranch,
+  Inbox,
+  LayoutDashboard,
+  LayoutGrid,
+  MessageCircle,
+  Settings,
+  TrendingUp,
+  Users,
+} from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -11,6 +26,7 @@ import {
   SidebarContent,
   SidebarGroup,
   SidebarGroupContent,
+  SidebarHeader,
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
@@ -34,6 +50,23 @@ const NAV_ITEMS: { label: string; href: string | null; icon: LucideIcon }[] = [
   { label: "Billing", href: null, icon: CreditCard },
   { label: "Settings", href: "/dashboard/settings", icon: Settings },
 ];
+
+// Matches Supabase's own pattern: opening a project re-purposes the
+// sidebar into that project's own navigation (real routes, not tab state —
+// see project-shell.tsx) instead of showing the global nav the whole time.
+const PROJECT_ROUTE_PATTERN = /^\/dashboard\/projects\/([^/]+)/;
+
+function projectNavItems(projectId: string): { label: string; href: string; icon: LucideIcon }[] {
+  const base = `/dashboard/projects/${projectId}`;
+  return [
+    { label: "Dashboard", href: base, icon: LayoutDashboard },
+    { label: "Chat", href: `${base}/chat`, icon: MessageCircle },
+    { label: "Graph", href: `${base}/graph`, icon: GitBranch },
+    { label: "Insights", href: `${base}/insights`, icon: TrendingUp },
+    { label: "Analytics", href: `${base}/analytics`, icon: BarChart3 },
+    { label: "Settings", href: `${base}/settings`, icon: Settings },
+  ];
+}
 
 // Below this width the sidebar collapses to the icon rail on its own, on
 // top of (not instead of) the manual toggle. matchMedia only fires on
@@ -76,6 +109,50 @@ export function DashboardSidebar() {
   // notification lands, with no polling of its own.
   const unreadQuery = useQuery({ queryKey: notificationKeys.unreadCount, queryFn: getUnreadCount });
   const hasUnread = (unreadQuery.data ?? 0) > 0;
+
+  const projectId = PROJECT_ROUTE_PATTERN.exec(pathname)?.[1];
+
+  if (projectId) {
+    const items = projectNavItems(projectId);
+    return (
+      <Sidebar collapsible="icon">
+        <SidebarHeader>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <SidebarMenuButton asChild tooltip="Back to projects">
+                <Link href="/dashboard/projects">
+                  <ArrowLeft />
+                  <span>Back to projects</span>
+                </Link>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarHeader>
+        <SidebarContent>
+          <SidebarGroup>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {items.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = pathname === item.href;
+                  return (
+                    <SidebarMenuItem key={item.label}>
+                      <SidebarMenuButton asChild isActive={isActive} tooltip={item.label}>
+                        <Link href={item.href}>
+                          <Icon />
+                          <span>{item.label}</span>
+                        </Link>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  );
+                })}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        </SidebarContent>
+      </Sidebar>
+    );
+  }
 
   return (
     <Sidebar collapsible="icon">

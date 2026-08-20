@@ -2,8 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { createQueryWrapper } from "@/test-utils/react-query";
-import type { Project } from "@/lib/projects-api";
-import type { FileTree, FileHistoryEntry, DiscussionEntry } from "@/lib/graph-api";
+import type { FileTree, FileHistoryEntry } from "@/lib/graph-api";
 
 const { getFileTree, getFileHistory, getDiscussions } = vi.hoisted(() => ({
   getFileTree: vi.fn(),
@@ -15,9 +14,9 @@ vi.mock("@/lib/graph-api", async () => {
   return { ...actual, getFileTree, getFileHistory, getDiscussions };
 });
 
-import { ProjectCodeGraphSection } from "./project-code-graph-section";
+import { FileTreeSidebar } from "./file-tree-sidebar";
 
-const project: Project = { id: "p-1", orgId: "org-1", name: "API", status: "active" };
+const projectId = "p-1";
 
 const tree: FileTree = {
   commitSha: "abcdef1234567890",
@@ -30,11 +29,13 @@ const tree: FileTree = {
   ],
 };
 
-function renderSection() {
-  return render(<ProjectCodeGraphSection project={project} />, { wrapper: createQueryWrapper() });
+function renderSidebar(selectedPath: string | null = null, onSelectFile = vi.fn()) {
+  return render(<FileTreeSidebar projectId={projectId} selectedPath={selectedPath} onSelectFile={onSelectFile} />, {
+    wrapper: createQueryWrapper(),
+  });
 }
 
-describe("ProjectCodeGraphSection", () => {
+describe("FileTreeSidebar", () => {
   beforeEach(() => {
     getFileTree.mockReset();
     getFileHistory.mockReset();
@@ -44,14 +45,14 @@ describe("ProjectCodeGraphSection", () => {
 
   it("shows an empty state when no commits have been ingested yet", async () => {
     getFileTree.mockResolvedValue(null);
-    renderSection();
+    renderSidebar();
 
     expect(await screen.findByText(/no commits ingested yet/i)).toBeInTheDocument();
   });
 
   it("renders the file tree grouped into directories, with per-file status and diff stats", async () => {
     getFileTree.mockResolvedValue(tree);
-    renderSection();
+    renderSidebar();
 
     expect(await screen.findByText("a.ts")).toBeInTheDocument();
     expect(screen.getByText("nested")).toBeInTheDocument();
@@ -62,14 +63,26 @@ describe("ProjectCodeGraphSection", () => {
     expect(screen.getByText(/Ada Lovelace/)).toBeInTheDocument();
   });
 
-  it("shows a prompt to select a file before any file is chosen", async () => {
+  it("does not show commit history/discussions until a file is selected (selectedPath is null)", async () => {
     getFileTree.mockResolvedValue(tree);
-    renderSection();
+    renderSidebar(null);
 
-    expect(await screen.findByText(/select a file to see its commit history/i)).toBeInTheDocument();
+    await screen.findByText("a.ts");
+    expect(getFileHistory).not.toHaveBeenCalled();
   });
 
-  it("fetches and displays commit history when a file is selected", async () => {
+  it("calls onSelectFile when a file row is clicked", async () => {
+    getFileTree.mockResolvedValue(tree);
+    const onSelectFile = vi.fn();
+    const user = userEvent.setup();
+    renderSidebar(null, onSelectFile);
+
+    await user.click(await screen.findByText("a.ts"));
+
+    expect(onSelectFile).toHaveBeenCalledWith("src/a.ts");
+  });
+
+  it("fetches and displays commit history when selectedPath is set", async () => {
     getFileTree.mockResolvedValue(tree);
     const history: FileHistoryEntry[] = [
       {
@@ -82,12 +95,9 @@ describe("ProjectCodeGraphSection", () => {
       },
     ];
     getFileHistory.mockResolvedValue(history);
-    const user = userEvent.setup();
-    renderSection();
+    renderSidebar("src/a.ts");
 
-    await user.click(await screen.findByText("a.ts"));
-
-    await waitFor(() => expect(getFileHistory).toHaveBeenCalledWith("p-1", "src/a.ts"));
+    await waitFor(() => expect(getFileHistory).toHaveBeenCalledWith(projectId, "src/a.ts"));
     expect(await screen.findByText("Grace Hopper")).toBeInTheDocument();
     expect(screen.getByText(/1234567/)).toBeInTheDocument();
   });
@@ -95,59 +105,17 @@ describe("ProjectCodeGraphSection", () => {
   it("shows a placeholder when the selected file has no recorded history", async () => {
     getFileTree.mockResolvedValue(tree);
     getFileHistory.mockResolvedValue([]);
-    const user = userEvent.setup();
-    renderSection();
+    renderSidebar("src/a.ts");
 
-    await user.click(await screen.findByText("a.ts"));
-
-    expect(await screen.findByText(/no commit history recorded/i)).toBeInTheDocument();
+    expect(await screen.findByText(/no commit history recorded for this file yet/i)).toBeInTheDocument();
   });
 
-  it("shows a discussion-count indicator next to a file with anchored comments", async () => {
-    getFileTree.mockResolvedValue(tree);
-    renderSection();
-
-    await screen.findByText("a.ts");
-    expect(screen.getByText("2")).toBeInTheDocument();
-  });
-
-  it("fetches and displays the anchored discussion thread when a file with comments is selected", async () => {
+  it("highlights the row matching selectedPath", async () => {
     getFileTree.mockResolvedValue(tree);
     getFileHistory.mockResolvedValue([]);
-    const discussions: DiscussionEntry[] = [
-      {
-        id: "disc-1",
-        source: "review_comment",
-        externalId: "999",
-        hunkStartLine: 10,
-        hunkEndLine: 12,
-        authorName: "octocat",
-        authorEmail: null,
-        createdAt: "2026-01-05T00:00:00.000Z",
-        commitSha: "abcdef1234567890",
-      },
-    ];
-    getDiscussions.mockResolvedValue(discussions);
-    const user = userEvent.setup();
-    renderSection();
+    renderSidebar("src/a.ts");
 
-    await user.click(await screen.findByText("a.ts"));
-
-    await waitFor(() => expect(getDiscussions).toHaveBeenCalledWith("p-1", "src/a.ts"));
-    expect(await screen.findByText("octocat")).toBeInTheDocument();
-    expect(screen.getByText(/line 10-12/)).toBeInTheDocument();
-  });
-
-  it("renders no discussion panel for a file with no anchored comments", async () => {
-    getFileTree.mockResolvedValue(tree);
-    getFileHistory.mockResolvedValue([]);
-    getDiscussions.mockResolvedValue([]);
-    const user = userEvent.setup();
-    renderSection();
-
-    await user.click(await screen.findByText("b.ts"));
-
-    await waitFor(() => expect(getDiscussions).toHaveBeenCalledWith("p-1", "src/nested/b.ts"));
-    expect(screen.queryByText("Discussion")).not.toBeInTheDocument();
+    const row = (await screen.findByText("a.ts")).closest("button");
+    expect(row).toHaveClass("bg-muted");
   });
 });

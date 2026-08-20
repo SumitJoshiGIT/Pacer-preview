@@ -5,7 +5,6 @@ import { Users } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusChip } from "@/components/status-chip";
 import { getOwnership, graphKeys, type OwnershipEntry } from "@/lib/graph-api";
-import type { Project } from "@/lib/projects-api";
 
 function formatShare(share: number): string {
   return `${Math.round(share * 100)}%`;
@@ -30,10 +29,10 @@ function OwnershipRow({ entry }: { entry: OwnershipEntry }) {
   );
 }
 
-export function ProjectOwnershipSection({ project }: { project: Project }) {
+export function ProjectOwnershipSection({ projectId }: { projectId: string }) {
   const query = useQuery({
-    queryKey: graphKeys.ownership(project.id),
-    queryFn: () => getOwnership(project.id),
+    queryKey: graphKeys.ownership(projectId),
+    queryFn: () => getOwnership(projectId),
   });
 
   if (query.isLoading) {

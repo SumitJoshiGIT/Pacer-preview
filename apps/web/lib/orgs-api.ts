@@ -35,6 +35,7 @@ export const orgKeys = {
   all: ["orgs"] as const,
   list: (params?: ListOrgsParams) => ["orgs", "list", params ?? {}] as const,
   detail: (orgId: string) => ["orgs", "detail", orgId] as const,
+  permissions: (orgId: string) => ["orgs", orgId, "permissions"] as const,
 };
 
 function buildQuery(params: ListOrgsParams): string {
@@ -87,4 +88,14 @@ export async function updateOrg(orgId: string, input: UpdateOrgInput): Promise<O
 export async function deleteOrg(orgId: string): Promise<void> {
   const res = await apiFetch(`/api/v1/orgs/${orgId}`, { method: "DELETE" });
   await throwIfNotOk(res);
+}
+
+// The caller's own effective permission keys for this org — same
+// self-reporting shape as projects-api.ts's getMyProjectPermissions. See
+// use-org-permissions.ts.
+export async function getMyOrgPermissions(orgId: string): Promise<string[]> {
+  const res = await apiFetch(`/api/v1/orgs/${orgId}/permissions`);
+  await throwIfNotOk(res);
+  const body = (await res.json()) as { data: string[] };
+  return body.data;
 }

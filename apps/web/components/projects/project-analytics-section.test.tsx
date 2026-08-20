@@ -1,7 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { createQueryWrapper } from "@/test-utils/react-query";
-import type { Project } from "@/lib/projects-api";
 import type { Task } from "@/lib/tasks-api";
 import type { IngestionEventSummary } from "@/lib/github-api";
 
@@ -19,10 +18,10 @@ vi.mock("@/lib/github-api", async () => {
 
 import { ProjectAnalyticsSection } from "./project-analytics-section";
 
-const project: Project = { id: "p-1", orgId: "org-1", name: "API", status: "active" };
+const projectId = "p-1";
 
 function renderSection() {
-  return render(<ProjectAnalyticsSection project={project} />, { wrapper: createQueryWrapper() });
+  return render(<ProjectAnalyticsSection projectId={projectId} />, { wrapper: createQueryWrapper() });
 }
 
 describe("ProjectAnalyticsSection", () => {
