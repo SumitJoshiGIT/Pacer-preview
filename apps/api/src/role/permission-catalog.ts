@@ -34,6 +34,8 @@ export const PERMISSION_CATALOG: Permission[] = [
   },
   { key: 'org:billing:read', scope: 'org', description: 'View subscription and billing status' },
   { key: 'org:billing:manage', scope: 'org', description: 'Change plan or payment method' },
+  { key: 'org:ai:read', scope: 'org', description: 'View the organization’s configured AI model provider' },
+  { key: 'org:ai:manage', scope: 'org', description: 'Configure the organization’s AI model provider and credentials' },
   { key: 'project:create', scope: 'org', description: 'Create a new project within the organization' },
 
   // project scope

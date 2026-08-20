@@ -2,6 +2,20 @@ import { Test, TestingModule } from '@nestjs/testing';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import { RoleService } from './role.service';
 import { PG_POOL } from '../database/database.module';
+import { SYSTEM_ROLE_PERMISSIONS } from './permission-catalog';
+
+// A `roles` LEFT JOIN role_permissions LEFT JOIN permissions result where
+// every system role already holds every permission SYSTEM_ROLE_PERMISSIONS
+// currently lists for it — the "fully seeded, nothing to reconcile" case.
+// Derived from the real catalog (not a hardcoded permission list) so this
+// fixture never goes stale as permission-catalog.ts grows.
+const FULLY_SEEDED_ROWS = (['admin', 'lead', 'developer'] as const).flatMap((systemKey) =>
+  SYSTEM_ROLE_PERMISSIONS[systemKey].map((permission_key) => ({
+    id: `role-${systemKey}`,
+    system_key: systemKey,
+    permission_key,
+  })),
+);
 
 describe('RoleService', () => {
   let service: RoleService;
@@ -42,15 +56,19 @@ describe('RoleService', () => {
 
   describe('ensureSystemRolesSeeded', () => {
     it('inserts admin/lead/developer with their permission bindings when none exist yet', async () => {
+      // All three `roles` inserts happen first, then all three
+      // `role_permissions` grant inserts — see ensureSystemRolesSeeded's
+      // two separate loops (roles first, so every role's id is known
+      // before any grants are bound).
       query
         .mockResolvedValueOnce({ rows: [] }) // no existing system roles
         .mockResolvedValueOnce({ rowCount: 0 }) // ensurePermissionCatalogSeeded's upsert
         .mockResolvedValueOnce({ rows: [{ id: 'perm-1', key: 'org:members:read' }] }) // SELECT id, key FROM permissions — a key present in admin, lead, AND developer's grant sets
         .mockResolvedValueOnce({ rows: [{ ...roleRow, id: 'role-admin', is_system: true, system_key: 'admin' }] }) // INSERT admin role
-        .mockResolvedValueOnce({}) // INSERT role_permissions for admin
         .mockResolvedValueOnce({ rows: [{ ...roleRow, id: 'role-lead', is_system: true, system_key: 'lead' }] }) // INSERT lead role
-        .mockResolvedValueOnce({}) // INSERT role_permissions for lead
         .mockResolvedValueOnce({ rows: [{ ...roleRow, id: 'role-dev', is_system: true, system_key: 'developer' }] }) // INSERT developer role
+        .mockResolvedValueOnce({}) // INSERT role_permissions for admin
+        .mockResolvedValueOnce({}) // INSERT role_permissions for lead
         .mockResolvedValueOnce({}); // INSERT role_permissions for developer
 
       await service.ensureSystemRolesSeeded('org-1');
@@ -58,23 +76,55 @@ describe('RoleService', () => {
       const roleInserts = query.mock.calls.filter(([sql]) => typeof sql === 'string' && sql.includes('INSERT INTO roles'));
       expect(roleInserts).toHaveLength(3);
       expect(roleInserts[0][1]).toEqual(['org-1', 'Admin', 'admin']);
+
+      const grantInserts = query.mock.calls.filter(
+        ([sql]) => typeof sql === 'string' && sql.includes('INSERT INTO role_permissions'),
+      );
+      expect(grantInserts).toHaveLength(3);
     });
 
-    it('does nothing when all three system roles already exist', async () => {
-      query.mockResolvedValueOnce({
-        rows: [{ system_key: 'admin' }, { system_key: 'lead' }, { system_key: 'developer' }],
-      });
+    it('does nothing when all three system roles are already fully seeded', async () => {
+      query.mockResolvedValueOnce({ rows: FULLY_SEEDED_ROWS });
 
       await service.ensureSystemRolesSeeded('org-1');
 
       expect(query).toHaveBeenCalledTimes(1);
+    });
+
+    it('tops up an already-seeded role with a permission added to the catalog after it was first seeded', async () => {
+      // Regression test: found live while verifying the BYOM feature — an
+      // org whose admin role was seeded before org:ai:manage existed in
+      // permission-catalog.ts never got it, even though
+      // SYSTEM_ROLE_PERMISSIONS.admin includes every catalog key. No
+      // roles are missing here (all three exist) — only admin's grants
+      // are behind, so only its role_permissions should be topped up, and
+      // no new `roles` row should be inserted.
+      const staleRows = FULLY_SEEDED_ROWS.filter(
+        (row) => !(row.system_key === 'admin' && row.permission_key === 'org:ai:manage'),
+      );
+      query
+        .mockResolvedValueOnce({ rows: staleRows })
+        .mockResolvedValueOnce({ rowCount: 0 }) // ensurePermissionCatalogSeeded's upsert
+        .mockResolvedValueOnce({ rows: [{ id: 'perm-ai-manage', key: 'org:ai:manage' }] }) // SELECT id, key FROM permissions
+        .mockResolvedValueOnce({}); // INSERT role_permissions for admin
+
+      await service.ensureSystemRolesSeeded('org-1');
+
+      const roleInserts = query.mock.calls.filter(([sql]) => typeof sql === 'string' && sql.includes('INSERT INTO roles'));
+      expect(roleInserts).toHaveLength(0);
+
+      const grantInserts = query.mock.calls.filter(
+        ([sql]) => typeof sql === 'string' && sql.includes('INSERT INTO role_permissions'),
+      );
+      expect(grantInserts).toHaveLength(1);
+      expect(grantInserts[0][1]).toEqual(['role-admin', 'perm-ai-manage']);
     });
   });
 
   describe('findAllForOrg', () => {
     it('seeds system roles then lists, optionally filtered by scope', async () => {
       query
-        .mockResolvedValueOnce({ rows: [{ system_key: 'admin' }, { system_key: 'lead' }, { system_key: 'developer' }] }) // seeded already
+        .mockResolvedValueOnce({ rows: FULLY_SEEDED_ROWS }) // seeded already
         .mockResolvedValueOnce({ rows: [roleRow] });
 
       const result = await service.findAllForOrg('org-1', 'org');
@@ -88,7 +138,7 @@ describe('RoleService', () => {
   describe('create', () => {
     it('creates a custom role after ensuring system roles exist', async () => {
       query
-        .mockResolvedValueOnce({ rows: [{ system_key: 'admin' }, { system_key: 'lead' }, { system_key: 'developer' }] })
+        .mockResolvedValueOnce({ rows: FULLY_SEEDED_ROWS })
         .mockResolvedValueOnce({ rows: [roleRow] });
 
       const result = await service.create('org-1', { scope: 'org', name: 'Custom' });
@@ -97,7 +147,7 @@ describe('RoleService', () => {
 
     it('maps a duplicate name to ConflictException', async () => {
       query
-        .mockResolvedValueOnce({ rows: [{ system_key: 'admin' }, { system_key: 'lead' }, { system_key: 'developer' }] })
+        .mockResolvedValueOnce({ rows: FULLY_SEEDED_ROWS })
         .mockRejectedValueOnce(Object.assign(new Error('dup'), { code: '23505' }));
 
       await expect(service.create('org-1', { scope: 'org', name: 'Admin' })).rejects.toThrow(ConflictException);
@@ -188,7 +238,7 @@ describe('RoleService', () => {
   describe('getEffectivePermissions', () => {
     it("unions the org role's permissions with a direct project role and any team-granted role", async () => {
       query
-        .mockResolvedValueOnce({ rows: [{ system_key: 'admin' }, { system_key: 'lead' }, { system_key: 'developer' }] }) // ensureSystemRolesSeeded no-op
+        .mockResolvedValueOnce({ rows: FULLY_SEEDED_ROWS }) // ensureSystemRolesSeeded no-op
         .mockResolvedValueOnce({ rows: [{ role: 'developer', role_id: null }] }) // org_members lookup
         .mockResolvedValueOnce({ rows: [{ id: 'role-dev' }] }) // resolveSystemRoleId
         .mockResolvedValueOnce({ rows: [{ key: 'project:read' }] }) // org role's permissions
@@ -204,7 +254,7 @@ describe('RoleService', () => {
 
     it('returns an empty set for someone with no org membership at all', async () => {
       query
-        .mockResolvedValueOnce({ rows: [{ system_key: 'admin' }, { system_key: 'lead' }, { system_key: 'developer' }] })
+        .mockResolvedValueOnce({ rows: FULLY_SEEDED_ROWS })
         .mockResolvedValueOnce({ rows: [] }); // no org_members row
 
       const result = await service.getEffectivePermissions('stranger', { orgId: 'org-1' });
@@ -218,7 +268,7 @@ describe('RoleService', () => {
       // admin who got assigned an empty-permission custom role was locked out
       // of their own org, including the Roles tab needed to undo it.
       query
-        .mockResolvedValueOnce({ rows: [{ system_key: 'admin' }, { system_key: 'lead' }, { system_key: 'developer' }] }) // ensureSystemRolesSeeded no-op
+        .mockResolvedValueOnce({ rows: FULLY_SEEDED_ROWS }) // ensureSystemRolesSeeded no-op
         .mockResolvedValueOnce({ rows: [{ role: 'admin', role_id: 'role-empty-custom' }] }) // org_members lookup
         .mockResolvedValueOnce({ rows: [{ id: 'role-admin' }] }) // resolveSystemRoleId('admin')
         .mockResolvedValueOnce({ rows: [{ key: 'org:manage' }, { key: 'org:members:manage' }] }) // admin's permissions
