@@ -129,4 +129,4 @@ This is not a UX nicety — it's the direct, cited response to the 66%-distrust 
 
 ---
 
-That's the course. From here: the [Appendix](/appendix/final-report/) has the project report and ready-to-use [agent prompts](/appendix/agent-prompts/) — reference material, come back to either any time.
+**Continue to [Chapter 17: Interview Prep](/interview-prep/interview-prep/)** — the architecture is fully covered now; next, how to actually talk about it out loud.

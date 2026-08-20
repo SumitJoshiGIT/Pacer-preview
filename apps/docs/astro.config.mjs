@@ -65,6 +65,12 @@ export default defineConfig({
           ],
         },
         {
+          label: 'Part V · Interview Prep',
+          items: [
+            { label: 'Chapter 17: Interview Prep', link: '/interview-prep/interview-prep/' },
+          ],
+        },
+        {
           label: 'Appendix',
           items: [
             { label: 'A: Final Project Report', link: '/appendix/final-report/' },

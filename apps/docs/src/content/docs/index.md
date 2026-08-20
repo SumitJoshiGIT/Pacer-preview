@@ -53,6 +53,18 @@ The heart of the course: the backend systems, end to end, then the frontend desi
 | [14. Contributing](working-on-aether/contributing/) | The TDD workflow this project expects from every change |
 | [15. Code of Conduct](working-on-aether/code-of-conduct/) | Expected behavior for anyone working in this repo |
 
+### Part IV · Product Direction
+
+| Chapter | What it covers |
+| --- | --- |
+| [16. Collaboration & Impact Analytics](architecture/collaboration-and-impact-analytics/) | Diff-hunk-anchored discussion threads, explainable per-author impact scoring, and knowledge-distribution views (FR-5) |
+
+### Part V · Interview Prep
+
+| Chapter | What it covers |
+| --- | --- |
+| [17. Interview Prep](interview-prep/interview-prep/) | The pitch, requirements, back-of-envelope estimation, architecture walkthrough, deep dives, trade-offs, bug war stories, and a Q&A bank — rehearsal material for talking about Aether out loud |
+
 ### Appendix
 
 | | |
