@@ -31,6 +31,9 @@ tags:
   - name: Notifications
   - name: Payments
   - name: Retrieval
+  - name: Slack
+  - name: Conversations
+  - name: LLM Config
 security:
   - bearerAuth: []
 paths:
@@ -1104,17 +1107,34 @@ paths:
               schema:
                 $ref: '#/components/schemas/Invitation'
 
-  /query:
+  /projects/{projectId}/query:
     post:
       tags: [Retrieval]
-      summary: RAG bot Q&A — embeds the question, retrieves context, synthesizes a cited answer
+      summary: RAG bot Q&A — embeds the question, retrieves context, streams a cited answer
       description: >
-        See docs/architecture/llm-integration.md §4 for the full flow. As of
-        this pass, retrieveContext() (pgvector + graph retrieval) is not yet
-        implemented — this endpoint returns 501 until that lands. The
-        QueryResponse shape below describes the intended contract, including
-        NFR-3.2's fallback (`synthesized: false`) when the LLM call fails but
-        retrieval succeeded.
+        See docs/architecture/09-vector-search-and-llm.md §3 for the full
+        flow. Scoped to the project's connected repository — embeds the
+        question (pgvector), merges vector-similarity hits with
+        graph-traversal-derived structural context (dependency_edges), and
+        streams a synthesized, cited answer back as Server-Sent Events (not
+        one JSON body — @Sse() can't be used since this route needs a POST
+        body, so events are written by hand in the same `event: <type>\ndata:
+        <json>\n\n` framing). Requires project:read.
+
+        Event types, in the order they can appear:
+        - `token` — `{text: string}`, zero or more, only when synthesis
+          succeeded.
+        - `done` — `{citations: Citation[]}`, terminal, only after `token`
+          events.
+        - `fallback` — `{context: string, citations: Citation[]}`, terminal,
+          sent instead of any `token`/`done` events when the LLM call failed
+          (NFR-3.2) — `context` is the raw, unsynthesized retrieval text.
+        - `error` — `{message: string}`, terminal, sent if the provider
+          fails mid-stream after some `token` events were already sent (a
+          failure at this point can't fall back — the response has already
+          started).
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
       requestBody:
         required: true
         content:
@@ -1123,17 +1143,311 @@ paths:
               $ref: '#/components/schemas/QueryRequest'
       responses:
         '200':
-          description: Query answered (synthesized, or raw context on LLM fallback per NFR-3.2)
+          description: text/event-stream — see the event types documented above
           content:
-            application/json:
+            text/event-stream:
               schema:
-                $ref: '#/components/schemas/QueryResponse'
-        '501':
-          description: Not implemented — retrieveContext() is still a stub
+                type: string
+        '404':
+          description: No repository connected to this project
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+
+  /projects/{projectId}/slack/install-url:
+    get:
+      tags: [Slack]
+      summary: Get a Slack OAuth install URL for this project's org
+      description: >
+        Returns a one-time install link (slack.com/oauth/v2/authorize?...).
+        The state token maps back to this project server-side (in-memory,
+        15-minute TTL), same pattern as GitHub's install-url — the resulting
+        OAuth callback (GET /slack/oauth/callback, called directly by
+        Slack's redirect, not part of this documented /api/v1 surface)
+        resolves it back to the project's organization and stores the
+        installation there. Requires project:manage.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Install URL
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [url]
+                properties:
+                  url:
+                    type: string
+
+  /projects/{projectId}/slack/channel:
+    post:
+      tags: [Slack]
+      summary: Bind a Slack channel to this project
+      description: >
+        An @mention or DM arriving in channelId is answered against this
+        project's connected repository. Requires an org-level Slack
+        installation to already exist (connect one first via install-url).
+        Requires project:manage.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [channelId]
+              properties:
+                channelId:
+                  type: string
+                  example: C0123456789
+      responses:
+        '200':
+          description: Channel bound
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [bound]
+                properties:
+                  bound:
+                    type: boolean
+        '404':
+          description: Project not found, or no Slack workspace connected to its org yet
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /projects/{projectId}/slack:
+    get:
+      tags: [Slack]
+      summary: Current Slack connection state for this project
+      description: Requires project:read.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Connection state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlackConnection'
+
+  /projects/{projectId}/conversations:
+    get:
+      tags: [Conversations]
+      summary: List the caller's conversations for this project
+      description: >
+        Scoped to both the project AND the calling user — each project
+        member has their own independent conversation list, not a shared
+        one. Requires project:read.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '200':
+          description: Conversations, newest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ConversationSummary'
+    post:
+      tags: [Conversations]
+      summary: Create a new (empty) conversation
+      description: Title defaults to "New conversation", auto-set from the first message once posted. Requires project:read.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+      responses:
+        '201':
+          description: Conversation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationSummary'
+
+  /projects/{projectId}/conversations/{conversationId}:
+    get:
+      tags: [Conversations]
+      summary: Get a conversation with its full message history
+      description: 404 if the conversation doesn't exist or isn't owned by the caller. Requires project:read.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Conversation detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ConversationDetail'
+        '404':
+          description: Not found or not owned by the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [Conversations]
+      summary: Delete a conversation
+      description: Owner-only. Requires project:read.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [deleted]
+                properties:
+                  deleted:
+                    type: boolean
+        '404':
+          description: Not found or not owned by the caller
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /projects/{projectId}/conversations/{conversationId}/messages:
+    post:
+      tags: [Conversations]
+      summary: Post a message in a conversation and stream the cited, multi-turn-aware answer
+      description: >
+        Same SSE contract as POST /projects/{projectId}/query (token/done/
+        fallback/error framing — see that endpoint's description for the
+        exact event shapes), via the same shared streamSynthesizeOutcome
+        helper. The difference: retrieval (embedding + pgvector search) runs
+        on this message alone, but synthesis sees a bounded window (up to
+        10 prior messages, ~4000 chars) of this conversation's history
+        folded into the question, so follow-ups resolve pronouns/context
+        correctly. Both the user's message and the assistant's full reply
+        are persisted once the stream completes. Requires project:read.
+      parameters:
+        - $ref: '#/components/parameters/ProjectId'
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [content]
+              properties:
+                content:
+                  type: string
+                  maxLength: 2000
+      responses:
+        '200':
+          description: text/event-stream — same event types as POST /projects/{projectId}/query
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '404':
+          description: Conversation not found/not owned, or no repository connected to this project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /orgs/{orgId}/llm-config:
+    get:
+      tags: [LLM Config]
+      summary: Get this org's bring-your-own-model provider configuration
+      description: >
+        Real per-org BYOM: which LLM synthesizes retrieval/chat answers for
+        this org's projects, and whose credentials pay for it. Absent
+        entirely (config: null) means the org uses the operator's env-based
+        default provider — the same behavior every org had before this
+        feature existed. The decrypted API key is never returned; hasApiKey
+        is the only signal of whether one is stored. supportedProviders
+        drives the frontend form's field requirements (e.g. Ollama needs a
+        base URL, not an API key). Requires org:ai:read.
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      responses:
+        '200':
+          description: Current config (or null) plus the supported-provider catalog
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [config, supportedProviders]
+                properties:
+                  config:
+                    nullable: true
+                    allOf:
+                      - $ref: '#/components/schemas/LlmConfigSummary'
+                  supportedProviders:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SupportedProvider'
+    put:
+      tags: [LLM Config]
+      summary: Configure (or switch) this org's AI model provider
+      description: >
+        Full replace, not a partial patch. Omitting apiKey preserves the
+        currently-stored key as long as `provider` is unchanged (e.g. saving
+        just a model override doesn't force re-entering the key); switching
+        providers always requires a fresh apiKey, since the old encrypted
+        key isn't valid for a different provider. Requires org:ai:manage.
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLlmConfigRequest'
+      responses:
+        '200':
+          description: Config saved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LlmConfigSummary'
+        '400':
+          description: Unsupported provider, or a required field (apiKey/baseUrl) is missing for the selected provider
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags: [LLM Config]
+      summary: Revert this org to the operator's platform-default provider
+      description: Deletes the org's config row entirely. Requires org:ai:manage.
+      parameters:
+        - $ref: '#/components/parameters/OrgId'
+      responses:
+        '200':
+          description: Removed
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [removed]
+                properties:
+                  removed:
+                    type: boolean
 
 components:
   securitySchemes:
@@ -1979,6 +2293,10 @@ components:
         sourceType:
           type: string
           enum: [code, pr, issue, comment, review, chat]
+    # Not used directly by /projects/{projectId}/query's response body — that
+    # endpoint streams SSE (see its own description for the event shapes).
+    # Kept as a schema in case a future non-streaming retrieval consumer
+    # wants the same fields in one JSON object.
     QueryResponse:
       type: object
       required: [synthesized, citations]
@@ -1988,7 +2306,7 @@ components:
           description: false means NFR-3.2's fallback fired — the LLM call failed, so `context` is the raw retrieved text instead of a generated answer
         answer:
           type: string
-          description: Present only when synthesized is true. The wire format here is illustrative — the real endpoint streams this rather than returning it as one JSON string.
+          description: Present only when synthesized is true.
         context:
           type: string
           description: Present only when synthesized is false — the raw, unsynthesized retrieval context
@@ -1996,6 +2314,107 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Citation'
+    SlackConnection:
+      type: object
+      required: [connected]
+      properties:
+        connected:
+          type: boolean
+        teamName:
+          type: string
+          description: Present only when connected is true
+        channelId:
+          type: string
+          description: Present only when a channel has been bound (POST .../slack/channel)
+    LlmConfigSummary:
+      type: object
+      required: [provider, model, baseUrl, hasApiKey]
+      properties:
+        provider:
+          type: string
+          enum: [claude, gemini, openai, deepseek, ollama]
+        model:
+          type: string
+          nullable: true
+          description: Overrides the provider's default model; null uses its built-in default
+        baseUrl:
+          type: string
+          nullable: true
+          description: Required (non-null) for ollama; always null for the 4 hosted SaaS providers
+        hasApiKey:
+          type: boolean
+          description: Whether a key is stored — the decrypted value itself is never returned
+    SupportedProvider:
+      type: object
+      required: [id, label, requiresApiKey, requiresBaseUrl]
+      properties:
+        id:
+          type: string
+          enum: [claude, gemini, openai, deepseek, ollama]
+        label:
+          type: string
+        requiresApiKey:
+          type: boolean
+        requiresBaseUrl:
+          type: boolean
+    UpdateLlmConfigRequest:
+      type: object
+      required: [provider]
+      properties:
+        provider:
+          type: string
+          enum: [claude, gemini, openai, deepseek, ollama]
+        apiKey:
+          type: string
+          description: Omit to keep the currently-stored key (only valid when provider is unchanged from the existing config)
+        baseUrl:
+          type: string
+          description: Required when provider is ollama
+        model:
+          type: string
+          description: Overrides the provider's default model
+    ConversationSummary:
+      type: object
+      required: [id, title, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+    ConversationMessage:
+      type: object
+      required: [id, role, content, citations, synthesized, createdAt]
+      properties:
+        id:
+          type: string
+        role:
+          type: string
+          enum: [user, assistant]
+        content:
+          type: string
+        citations:
+          type: array
+          items:
+            $ref: '#/components/schemas/Citation'
+        synthesized:
+          type: boolean
+          description: false means this turn's reply is the raw NFR-3.2 fallback context, not a synthesized answer
+        createdAt:
+          type: string
+    ConversationDetail:
+      allOf:
+        - $ref: '#/components/schemas/ConversationSummary'
+        - type: object
+          required: [messages]
+          properties:
+            messages:
+              type: array
+              items:
+                $ref: '#/components/schemas/ConversationMessage'
     NotificationList:
       type: array
       description: >
