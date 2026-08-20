@@ -63,11 +63,16 @@ async function bootstrap() {
   // already configured verbatim in the GitHub App's dashboard (Setup URL /
   // Webhook URL) without the /api/v1 prefix — GitHub calls the exact URL
   // configured there, so matching it here avoids going back to reconfigure
-  // the App. Every other route keeps the prefix as normal.
+  // the App. slack/oauth/callback and slack/events are excluded for the
+  // same reason, matching what's configured in the Slack App's dashboard
+  // (OAuth Redirect URL / Event Subscriptions Request URL). Every other
+  // route keeps the prefix as normal.
   app.setGlobalPrefix('api/v1', {
     exclude: [
       { path: 'github/setup', method: RequestMethod.GET },
       { path: 'github/webhook', method: RequestMethod.POST },
+      { path: 'slack/oauth/callback', method: RequestMethod.GET },
+      { path: 'slack/events', method: RequestMethod.POST },
     ],
   });
   app.useGlobalInterceptors(new TransformInterceptor(app.get(Reflector)));

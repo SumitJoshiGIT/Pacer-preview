@@ -15,6 +15,9 @@ import { OrgModule } from './org/org.module';
 import { GithubModule } from './github/github.module';
 import { GraphModule } from './graph/graph.module';
 import { RetrievalModule } from './retrieval/retrieval.module';
+import { ConversationModule } from './conversation/conversation.module';
+import { SlackModule } from './slack/slack.module';
+import { LlmConfigModule } from './llm-config/llm-config.module';
 import { TeamModule } from './team/team.module';
 import { InvitationModule } from './invitation/invitation.module';
 import { RoleModule } from './role/role.module';
@@ -36,6 +39,9 @@ import { NestModule } from '@nestjs/common';
     GithubModule,
     GraphModule,
     RetrievalModule,
+    ConversationModule,
+    SlackModule,
+    LlmConfigModule,
     TeamModule,
     InvitationModule,
     RoleModule,

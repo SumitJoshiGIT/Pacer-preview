@@ -1,7 +1,19 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { NotFoundException } from '@nestjs/common';
-import { GraphService, foldFileTree, foldOwnership, foldImpact } from './graph.service';
+import { GraphService, foldFileTree } from './graph.service';
 import { PG_POOL } from '../database/database.module';
+import { SHARED_OWNERSHIP } from './shared-ownership.provider';
+
+// foldOwnership/foldImpact themselves (the actual folding algorithm) now
+// live in packages/shared and are fully covered by
+// packages/shared/src/ownership/__tests__/fold-ownership.test.ts. GraphService
+// gets them via the SHARED_OWNERSHIP DI token rather than importing
+// @aetherintel/shared directly — same CJS/ESM DI-seam reasoning as
+// retrieval.service.spec.ts's SHARED_LLM mock. This file tests
+// GraphService's own delegation contract (fetch history, call the fold,
+// wrap the result), not the folding algorithm itself.
+const foldOwnership = jest.fn();
+const foldImpact = jest.fn();
 
 describe('GraphService', () => {
   let service: GraphService;
@@ -10,7 +22,11 @@ describe('GraphService', () => {
   beforeEach(async () => {
     jest.resetAllMocks();
     const module: TestingModule = await Test.createTestingModule({
-      providers: [GraphService, { provide: PG_POOL, useValue: { query } }],
+      providers: [
+        GraphService,
+        { provide: PG_POOL, useValue: { query } },
+        { provide: SHARED_OWNERSHIP, useValue: { foldOwnership, foldImpact } },
+      ],
     }).compile();
     service = module.get<GraphService>(GraphService);
   });
@@ -261,23 +277,28 @@ describe('GraphService', () => {
       expect(result).toBeNull();
     });
 
-    it('folds history into per-file ownership shares and counts knowledge islands', async () => {
+    it('calls foldOwnership with the fetched history, and wraps its result with a computed knowledgeIslandCount', async () => {
       query.mockResolvedValueOnce({ rows: [{ id: 'repo-uuid' }] });
-      query.mockResolvedValueOnce({
-        rows: [
-          {
-            path: 'src/a.ts',
-            node_type: 'file',
-            node_hash: 'blob-a',
-            metrics: { status: 'added', additions: 100 },
-            author_name: 'Ada Lovelace',
-            author_email: 'ada@example.com',
-          },
-        ],
-      });
+      const historyRow = {
+        path: 'src/a.ts',
+        node_type: 'file',
+        node_hash: 'blob-a',
+        metrics: { status: 'added', additions: 100 },
+        author_name: 'Ada Lovelace',
+        author_email: 'ada@example.com',
+      };
+      query.mockResolvedValueOnce({ rows: [historyRow] });
+      foldOwnership.mockReturnValue([
+        {
+          path: 'src/a.ts',
+          owners: [{ authorName: 'Ada Lovelace', authorEmail: 'ada@example.com', share: 1 }],
+          isKnowledgeIsland: true,
+        },
+      ]);
 
       const result = await service.getOwnership('project-1');
 
+      expect(foldOwnership).toHaveBeenCalledWith([historyRow]);
       expect(result).toEqual({
         files: [
           {
@@ -288,67 +309,6 @@ describe('GraphService', () => {
         ],
         knowledgeIslandCount: 1,
       });
-    });
-  });
-
-  describe('foldOwnership', () => {
-    const row = (overrides: Partial<Parameters<typeof foldOwnership>[0][number]>) => ({
-      path: 'a.ts',
-      node_type: 'file',
-      node_hash: 'blob',
-      metrics: { status: 'added', additions: 10 },
-      author_name: null,
-      author_email: null,
-      ...overrides,
-    });
-
-    it('splits share proportionally to additions across authors on the same file', () => {
-      const [entry] = foldOwnership([
-        row({ author_name: 'Ada', author_email: 'ada@example.com', metrics: { status: 'added', additions: 90 } }),
-        row({ author_name: 'Grace', author_email: 'grace@example.com', metrics: { status: 'modified', additions: 10 } }),
-      ]);
-      expect(entry.owners).toEqual([
-        { authorName: 'Ada', authorEmail: 'ada@example.com', share: 0.9 },
-        { authorName: 'Grace', authorEmail: 'grace@example.com', share: 0.1 },
-      ]);
-      // 90% is below the 95% knowledge-island threshold — a distinct case
-      // from the getOwnership integration test above, which uses a 100%
-      // single-author file to exercise the true/knowledge-island branch.
-      expect(entry.isKnowledgeIsland).toBe(false);
-    });
-
-    it('is not a knowledge island when no single author reaches the 95% threshold', () => {
-      const [entry] = foldOwnership([
-        row({ author_name: 'Ada', author_email: 'ada@example.com', metrics: { status: 'added', additions: 60 } }),
-        row({ author_name: 'Grace', author_email: 'grace@example.com', metrics: { status: 'modified', additions: 40 } }),
-      ]);
-      expect(entry.isKnowledgeIsland).toBe(false);
-    });
-
-    it('carries authorship weight across a rename', () => {
-      const [entry] = foldOwnership([
-        row({ path: 'old.ts', author_email: 'ada@example.com', metrics: { status: 'added', additions: 50 } }),
-        row({ path: 'new.ts', author_email: 'ada@example.com', metrics: { status: 'renamed', previousPath: 'old.ts', additions: 0 } }),
-      ]);
-      expect(entry.path).toBe('new.ts');
-      expect(entry.owners).toEqual([{ authorName: null, authorEmail: 'ada@example.com', share: 1 }]);
-    });
-
-    it('resets weight when a file is deleted then re-added, crediting only the new author', () => {
-      const [entry] = foldOwnership([
-        row({ author_email: 'ada@example.com', metrics: { status: 'added', additions: 100 } }),
-        row({ author_email: 'ada@example.com', metrics: { status: 'removed' } }),
-        row({ author_email: 'grace@example.com', metrics: { status: 'added', additions: 20 } }),
-      ]);
-      expect(entry.owners).toEqual([{ authorName: null, authorEmail: 'grace@example.com', share: 1 }]);
-    });
-
-    it('excludes files that no longer exist', () => {
-      const entries = foldOwnership([
-        row({ path: 'gone.ts', metrics: { status: 'added', additions: 10 } }),
-        row({ path: 'gone.ts', metrics: { status: 'removed' } }),
-      ]);
-      expect(entries).toEqual([]);
     });
   });
 
@@ -366,23 +326,30 @@ describe('GraphService', () => {
       expect(await service.getImpact('project-1')).toBeNull();
     });
 
-    it('returns explainable impact entries folded from history', async () => {
+    it('calls foldImpact with the fetched history and wraps its result', async () => {
       query.mockResolvedValueOnce({ rows: [{ id: 'repo-uuid' }] });
-      query.mockResolvedValueOnce({
-        rows: [
-          {
-            path: 'src/a.ts',
-            node_type: 'file',
-            node_hash: 'blob-a',
-            metrics: { status: 'added', additions: 10, deletions: 2 },
-            author_name: 'Ada Lovelace',
-            author_email: 'ada@example.com',
-          },
-        ],
-      });
+      const historyRow = {
+        path: 'src/a.ts',
+        node_type: 'file',
+        node_hash: 'blob-a',
+        metrics: { status: 'added', additions: 10, deletions: 2 },
+        author_name: 'Ada Lovelace',
+        author_email: 'ada@example.com',
+      };
+      query.mockResolvedValueOnce({ rows: [historyRow] });
+      foldImpact.mockReturnValue([
+        {
+          authorName: 'Ada Lovelace',
+          authorEmail: 'ada@example.com',
+          pathPrefix: 'src',
+          score: 12,
+          components: { churnAdjustedDiffSize: 12, hotspotProximity: 0, reviewEngagement: null },
+        },
+      ]);
 
       const result = await service.getImpact('project-1');
 
+      expect(foldImpact).toHaveBeenCalledWith([historyRow]);
       expect(result).toEqual({
         entries: [
           {
@@ -394,70 +361,6 @@ describe('GraphService', () => {
           },
         ],
       });
-    });
-  });
-
-  describe('foldImpact', () => {
-    const row = (overrides: Partial<Parameters<typeof foldImpact>[0][number]>) => ({
-      path: 'src/a.ts',
-      node_type: 'file',
-      node_hash: 'blob',
-      metrics: { status: 'added', additions: 10, deletions: 0 },
-      author_name: null,
-      author_email: null,
-      ...overrides,
-    });
-
-    it('sums diff size into churnAdjustedDiffSize, scoped per author and top-level directory', () => {
-      const entries = foldImpact([
-        row({ author_email: 'ada@example.com', metrics: { status: 'added', additions: 10, deletions: 2 } }),
-        row({ path: 'src/b.ts', author_email: 'ada@example.com', metrics: { status: 'added', additions: 5, deletions: 0 } }),
-      ]);
-      expect(entries).toEqual([
-        {
-          authorName: null,
-          authorEmail: 'ada@example.com',
-          pathPrefix: 'src',
-          score: 17,
-          components: { churnAdjustedDiffSize: 17, hotspotProximity: 0, reviewEngagement: null },
-        },
-      ]);
-    });
-
-    it('groups top-level directory-less files under "root"', () => {
-      const [entry] = foldImpact([row({ path: 'README.md', author_email: 'ada@example.com' })]);
-      expect(entry.pathPrefix).toBe('root');
-    });
-
-    it('adds a hotspotProximity bonus for files with more than one owner', () => {
-      const entries = foldImpact([
-        row({ author_email: 'ada@example.com', metrics: { status: 'added', additions: 10, deletions: 0 } }),
-        row({ author_email: 'grace@example.com', metrics: { status: 'modified', additions: 5, deletions: 0 } }),
-      ]);
-      // Two distinct owners on src/a.ts => hotspotProximity = 2 - 1 = 1 for each author's contribution to it.
-      expect(entries.every((e) => e.components.hotspotProximity === 1)).toBe(true);
-    });
-
-    it('leaves reviewEngagement null, never a fake zero standing in for real data', () => {
-      const [entry] = foldImpact([row({ author_email: 'ada@example.com' })]);
-      expect(entry.components.reviewEngagement).toBeNull();
-    });
-
-    it('excludes diffs against files that no longer exist', () => {
-      const entries = foldImpact([
-        row({ author_email: 'ada@example.com', metrics: { status: 'added', additions: 10, deletions: 0 } }),
-        row({ author_email: 'ada@example.com', metrics: { status: 'removed' } }),
-      ]);
-      expect(entries).toEqual([]);
-    });
-
-    it('is not sorted by score, so the response never reads as a ranking (NFR-4.1)', () => {
-      const entries = foldImpact([
-        row({ path: 'a-dir/x.ts', author_email: 'zzz@example.com', metrics: { status: 'added', additions: 1000, deletions: 0 } }),
-        row({ path: 'b-dir/y.ts', author_email: 'aaa@example.com', metrics: { status: 'added', additions: 1, deletions: 0 } }),
-      ]);
-      // Alphabetical by pathPrefix, not descending by score (1000 first would imply a ranking).
-      expect(entries.map((e) => e.pathPrefix)).toEqual(['a-dir', 'b-dir']);
     });
   });
 
