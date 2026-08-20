@@ -1,18 +1,18 @@
 ---
 title: 'Chapter 17: Interview Prep'
-description: A full system-design-interview rehearsal on Aether itself — the pitch, requirements framework, back-of-envelope estimation, architecture walkthrough, deep dives, trade-off defenses, real bug war stories, and a Q&A bank.
+description: A full system-design-interview rehearsal on Aether itself — the pitch, requirements framework, back-of-envelope estimation, architecture walkthrough, deep dives, trade-off defenses, real bug war stories, an idealized at-scale redesign, and a Q&A bank.
 slug: interview-prep/interview-prep
 ---
 
 :::note[Chapter 17 · Part V — Interview Prep]
-**What you'll learn:** how to talk about Aether in a system-design or behavioral interview — the pitch, a live-elicited requirements pass, a fully worked back-of-envelope estimate, a whiteboard-narration script for the architecture, three deep dives, a trade-off defense bank, real bug war stories in STAR format, and a rapid-fire Q&A bank. **Builds on:** every chapter in Part II — this one doesn't introduce new architecture, it teaches you to *narrate* what Chapters 4–10 and 16 already built. Deliberately long, like [Chapter 4](/architecture/system-design/) — it's written to be rehearsed, not skimmed once.
+**What you'll learn:** how to talk about Aether in a system-design or behavioral interview — the pitch, a live-elicited requirements pass, a fully worked back-of-envelope estimate, a whiteboard-narration script for the architecture, three deep dives, a trade-off defense bank, real bug war stories in STAR format, the idealized ground-up redesign for the "now scale this 1000x" follow-up, and a rapid-fire Q&A bank. **Builds on:** every chapter in Part II — this one doesn't introduce new architecture, it teaches you to *narrate* what Chapters 4–10 and 16 already built. Deliberately long, like [Chapter 4](/architecture/system-design/) — it's written to be rehearsed, not skimmed once.
 :::
 
 Every claim in this chapter is checkable against real code, not invented for the interview — that's the whole point of using a system you actually built as your prep material instead of a textbook example. Where the numbers are estimates (Step 3), the assumptions are stated explicitly so you can defend them out loud, the way an interviewer expects. Where something in the original design was never built, this chapter says so directly (Step 10) — "I know exactly where the gap is and why" is a stronger answer than pretending the gap doesn't exist.
 
 ## Step 0 — How to use this chapter
 
-Standard system-design interviews follow a shape: **pitch → requirements → estimate → high-level design → deep dive → trade-offs → failure modes → scale further**. This chapter has one section per stage, applied to Aether specifically. Read it once end to end, then use Step 9's Q&A bank for spaced-repetition-style rehearsal — the goal isn't to memorize this document, it's to be able to reconstruct any section of it from the real architecture (which you can, because you can re-read Chapters 4–10 any time).
+Standard system-design interviews follow a shape: **pitch → requirements → estimate → high-level design → deep dive → trade-offs → failure modes → scale further → (sometimes) redesign for extreme scale**. This chapter has one section per stage, applied to Aether specifically. Read it once end to end, then use Step 9's Q&A bank for spaced-repetition-style rehearsal — the goal isn't to memorize this document, it's to be able to reconstruct any section of it from the real architecture (which you can, because you can re-read Chapters 4–10 any time).
 
 ## Step 1 — The 30-second pitch
 
@@ -239,15 +239,108 @@ Forward-looking answers for "how would this handle 10×/100× the load," buildin
 - **Read-heavy dashboard queries**: a caching layer (Redis, already in the stack) in front of the most-repeated graph reads (ownership, blast-radius) before reaching for read replicas
 - **LLM cost at scale**: Step 3.3's math is the concrete trigger for revisiting provider defaults or negotiating a paid embeddings tier — not a hypothetical, a specific dollar figure to re-check against real usage
 
+## Step 12 — The idealized design, if scale were the only constraint
+
+This is the answer to system design interviews' classic escalation: *"now assume this needs to run at 1000x today's scale — redesign it."* Say the framing below out loud before drawing a single new box — it's as much a part of the answer as the architecture itself:
+
+> The design in Steps 4–7 is already right-sized for its real requirements — Step 3's numbers show it comfortably handles 200 orgs / ~64GB of vectors / ~$360/month in LLM spend on a single Postgres instance and a handful of worker replicas. This section is the answer to a hypothetical *1000x further* than that, not an admission the real design is wrong. Jumping straight to "I'd use Kafka and twelve microservices" without first establishing *why* the simpler design was correct at the actual scale is exactly the kind of over-engineering interviewers are listening for — the skill being tested here is knowing *when* each piece of added complexity earns its cost, not being able to name distributed-systems buzzwords.
+
+### 12.1 — Redefining "scale" for this exercise
+
+State the new assumptions explicitly, the same discipline as Step 3: **200,000 orgs** (1000x Step 3.2's 200), tens of millions of repos, **~25,000–42,000 webhooks/sec peak** (1000x Step 3.1's 25–42/sec), billions of embedding rows. Every change below is a direct response to one of these numbers, not a default "how big systems are built" template.
+
+```mermaid
+flowchart TB
+  subgraph ingress [Ingestion — partitioned, not single-queue]
+    WHG[Webhook gateway<br/>stateless, autoscaled, verify+produce only]
+    BUS[(Event bus, e.g. Kafka<br/>partitioned by repo_id)]
+  end
+
+  subgraph workers [Worker fleet]
+    WRK[Autoscaled on consumer lag<br/>per-partition ordering preserved]
+  end
+
+  subgraph storage [Purpose-split storage]
+    CP[(Control plane<br/>sharded OLTP, by org_id)]
+    GR[(Graph store<br/>sharded by repo_id)]
+    VEC[(Vector store<br/>HNSW, partitioned by org_id)]
+  end
+
+  subgraph serve [Serving — resource-isolated]
+    API[Control-plane API<br/>fast, latency-sensitive]
+    RET[Retrieval/synthesis service<br/>own autoscaling on concurrent streams]
+    CACHE[(Cache — hot graph reads)]
+  end
+
+  WHG --> BUS --> WRK
+  WRK --> CP
+  WRK --> GR
+  WRK --> VEC
+  API --> CP
+  API --> CACHE
+  RET --> GR
+  RET --> VEC
+  RET --> CACHE
+```
+
+### 12.2 — Ingestion: from a single queue to a partitioned event bus
+
+**Problem at this scale:** one Redis instance backing BullMQ is both a throughput ceiling and a single point of failure, and gives no isolation between tenants — one very active org's burst can starve everyone else's jobs (a noisy-neighbor problem the current design doesn't need to solve at 200 orgs).
+
+**Ideal:** a partitioned event bus (Kafka/Pulsar), partitioned by `repository_id`. Partitioning by repo — not randomly — is the load-bearing choice: it preserves per-repo ordering, which is exactly what makes the delete-then-insert idempotency trick in [Chapter 10](/architecture/worker-architecture/) still correct at this scale (a commit's node-replacement has to apply in the order its events arrived). The webhook gateway itself barely changes shape — it's still "verify signature, produce, ack immediately" — it just becomes a stateless, horizontally autoscaled fleet behind a load balancer instead of one process, and the worker fleet autoscales on consumer lag per partition instead of a fixed replica count.
+
+### 12.3 — Storage: splitting one Postgres into purpose-built stores
+
+**Problem:** one Postgres instance serving control-plane OLTP, the graph, and vectors together becomes a shared blast radius — a heavy vector query or a bad migration can degrade billing lookups, which is a much bigger deal at 200,000 tenants than at 200.
+
+**Ideal split, three stores instead of one:**
+
+| Store | Shape | Shard/partition key |
+| --- | --- | --- |
+| Control plane (orgs, users, billing, RBAC) | Horizontally-shardable OLTP (Postgres+Citus, or CockroachDB/Spanner-class) | `org_id` — every query is already tenant-scoped, so this is a natural fit, not a bolt-on |
+| Graph store | Sharded Postgres by `repo_id`, or a dedicated graph DB (Neo4j) only if traversal patterns genuinely outgrow bounded-depth recursive CTEs | `repository_id` |
+| Vector store | Dedicated vector database, HNSW instead of `ivfflat`, partitioned per org | `org_id` — same reasoning as Step 3.4 |
+
+The deciding factor for the graph store specifically is worth stating out loud: blast-radius and ownership queries today are *bounded-depth* traversals, not arbitrary graph algorithms — a sharded relational store handles that fine. A dedicated graph database only earns its cost if traversal depth or query complexity grows past what recursive CTEs handle well, which isn't demonstrated by anything in this system today.
+
+**Why split at all, tied back to Step 6's own defended trade-off:** the single-Postgres choice there was justified specifically by *"graph writes and embedding writes commit in the same transaction"*. At 1000x scale, that same cross-shard transaction becomes a distributed-transaction problem regardless of whether the tables are colocated — so the benefit that justified colocating them stops paying for itself, and Step 6's own "when I'd switch" column is exactly this trigger.
+
+### 12.4 — Retrieval as its own scaled service
+
+**Problem:** LLM-bound requests have wildly variable latency (a slow provider, a long context) and share a process pool with fast, latency-sensitive CRUD requests today. A burst of slow synthesis calls can starve unrelated org/project reads that have nothing to do with the bot.
+
+**Ideal:** split retrieval/synthesis into its own service, same API gateway in front, but resource-isolated and autoscaled on concurrent streams rather than request count — the control plane and the LLM-heavy path stop competing for the same CPU/memory pool.
+
+### 12.5 — Multi-region and tenant data residency
+
+**Problem:** a single-region deployment is one blast radius, and ignores data-sovereignty requirements entirely — which matters more the more real enterprise tenants a product has.
+
+**Ideal:** control-plane metadata (who belongs to which org) replicated globally for fast auth checks everywhere; each org's actual code/graph/embedding data pinned to a home region chosen at signup, with cross-region requests proxied rather than the data itself replicated. This is the production-grade version of an idea already captured, not designed, in [Chapter 4 §17](/architecture/system-design/#bring-your-own-database-byod) — worth citing directly if asked, since it shows the instinct behind BYOD and the instinct behind data-residency-at-scale are the same one, just at different points on the same spectrum.
+
+### 12.6 — Caching and read scaling
+
+Redis — already in the stack today, just not load-bearing yet — sits in front of the hottest graph reads (ownership, blast-radius) before reaching for read replicas; a CDN serves the dashboard's static assets; edge caching covers read-mostly graph queries where a few minutes of staleness is acceptable (an ownership graph doesn't change per-second). Same recommendation as Step 11 — the difference at 1000x scale is that it stops being optional.
+
+### 12.7 — Cost control at extreme scale
+
+Two levers Step 3.3's math didn't need at demo scale but does at 200,000 orgs:
+
+- **Tiered LLM routing** — cheapest model answers first, escalate to a stronger one only when its own confidence signal is low. Turns Step 3.3's flat per-query cost into a distribution weighted toward the cheap end instead of a fixed number.
+- **Content-addressed embedding dedup, with an explicit guardrail** — two tenants vendoring the same public open-source file currently re-embed identical content twice. A content-hash-keyed cache could dedup that spend at scale — but this is only safe for genuinely public/OSS content; applying it to private tenant code would leak one tenant's presence/content signal to another through cache hits, a real confidentiality bug, not just a missed optimization. Worth naming the guardrail unprompted — it's the kind of "obvious win" that's actually a trap, and interviewers notice when a candidate catches that themselves.
+
+### 12.8 — What stays exactly the same
+
+Worth naming explicitly, because not everything gets more complex at 1000x: the NFR-3.2 fallback contract ([Step 5.1](#51--rag-retrieval-and-the-nfr-32-fallback-contract)), the permission-union resolution model ([Step 5.2](#52--rbac-how-geteffectivepermissions-actually-resolves)), and the claim-then-transition idempotency pattern ([Step 5.3](#53--ingestion-idempotency-and-the-dead-letter-queue)) are all scale-invariant by design — they were never built assuming a single-instance ceiling, so extreme scale doesn't force them to change shape, only their storage backend to shard. Pointing this out shows you know which parts of a design are inherently scalable and which parts were scale-limited purely by *deployment* choice — a sharper distinction than treating "scale it up" as one undifferentiated problem.
+
 ## Related docs
 
 - [Chapter 1: What Aether Is](/orientation/what-aether-is/) — the FR/NFR table this whole chapter is grounded in
-- [Chapter 4: System Design](/architecture/system-design/) — the container view and data model Step 4 narrates
-- [Chapter 7: Roles & Permissions](/architecture/roles-and-permissions/) — the RBAC design behind Step 5.2
+- [Chapter 4: System Design](/architecture/system-design/) — the container view and data model Step 4 narrates, and §17's BYOD idea Step 12.5 builds on
+- [Chapter 7: Roles & Permissions](/architecture/roles-and-permissions/) — the RBAC design behind Step 5.2 and 12.8
 - [Chapter 9: Vector DB & LLM Integration](/architecture/vector-search-and-llm/) — the provider comparison table Step 3.3's math is built on
-- [Chapter 10: Worker Architecture](/architecture/worker-architecture/) — the idempotency/DLQ mechanism behind Step 5.3
+- [Chapter 10: Worker Architecture](/architecture/worker-architecture/) — the idempotency/DLQ mechanism behind Step 5.3 and 12.2
 - [Chapter 16: Collaboration & Impact Analytics](/architecture/collaboration-and-impact-analytics/) — NFR-4.1, referenced in Step 1
 
 ---
 
-That's the whole course, pitch to scale-further. From here: the [Appendix](/appendix/final-report/) has the project report and ready-to-use [agent prompts](/appendix/agent-prompts/) — reference material, come back to either any time.
+That's the whole course, pitch to redesign-at-scale. From here: the [Appendix](/appendix/final-report/) has the project report and ready-to-use [agent prompts](/appendix/agent-prompts/) — reference material, come back to either any time.
