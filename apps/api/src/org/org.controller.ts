@@ -13,6 +13,7 @@ import {
 import { JwtAuthGuard, requireUserId, type AuthenticatedRequest } from '../auth/guards/jwt-auth.guard';
 import { PermissionsGuard } from '../common/authorization/permissions.guard';
 import { RequirePermission } from '../common/authorization/permissions.decorator';
+import { RoleService } from '../role/role.service';
 import { CreateOrgDto } from './dto/create-org.dto';
 import { UpdateOrgDto } from './dto/update-org.dto';
 import { UpdateOrgMemberDto } from './dto/update-org-member.dto';
@@ -22,7 +23,10 @@ import { OrgService } from './org.service';
 @UseGuards(JwtAuthGuard, PermissionsGuard)
 @Controller('orgs')
 export class OrgController {
-  constructor(private readonly orgService: OrgService) {}
+  constructor(
+    private readonly orgService: OrgService,
+    private readonly roleService: RoleService,
+  ) {}
 
   @Get()
   findAll(@Query() query: FindOrgsQueryDto) {
@@ -60,6 +64,17 @@ export class OrgController {
   @Get(':orgId/members')
   listMembers(@Param('orgId') orgId: string) {
     return this.orgService.listMembers(orgId);
+  }
+
+  // No @RequirePermission — same self-reporting shape as
+  // ProjectController.myPermissions: the caller's own effective permission
+  // set for this org, so the frontend can hide/disable controls it already
+  // knows would 403 (e.g. the AI Model settings section) instead of only
+  // finding out after a failed request.
+  @Get(':orgId/permissions')
+  async myPermissions(@Param('orgId') orgId: string, @Req() req: AuthenticatedRequest) {
+    const permissions = await this.roleService.getEffectivePermissions(requireUserId(req), { orgId });
+    return Array.from(permissions).sort();
   }
 
   // No POST here — adding a member is InvitationController's

@@ -68,35 +68,77 @@ export class RoleService {
     );
   }
 
+  /**
+   * Covers two cases, not just one: a brand-new org (no system roles yet)
+   * AND an org whose system roles were already seeded before
+   * permission-catalog.ts grew (e.g. a later org:ai:* addition never
+   * reaching an already-seeded admin role — found live while verifying the
+   * BYOM feature: an existing org's admin couldn't see the new AI-model
+   * settings section despite PERMISSION_CATALOG/SYSTEM_ROLE_PERMISSIONS
+   * already listing it for admin). Grants only ever accumulate for system
+   * roles (nothing ever revokes one — setRolePermissions rejects is_system
+   * roles outright), so "does this role's granted key set contain every
+   * key SYSTEM_ROLE_PERMISSIONS currently lists for it" is an exact,
+   * cheap-to-check signal for staleness, computed from a single query.
+   * This runs on every getEffectivePermissions call (the PermissionsGuard
+   * hot path), so the no-op case must stay a single round trip — see the
+   * early return below.
+   */
   async ensureSystemRolesSeeded(orgId: string): Promise<void> {
-    const existing = await this.pool.query<{ system_key: string }>(
-      `SELECT system_key FROM roles WHERE org_id = $1 AND is_system = true`,
+    const existing = await this.pool.query<{ id: string; system_key: string; permission_key: string | null }>(
+      `SELECT r.id, r.system_key, p.key AS permission_key
+         FROM roles r
+         LEFT JOIN role_permissions rp ON rp.role_id = r.id
+         LEFT JOIN permissions p ON p.id = rp.permission_id
+        WHERE r.org_id = $1 AND r.is_system = true`,
       [orgId],
     );
-    const already = new Set(existing.rows.map((r) => r.system_key));
-    const missing = (['admin', 'lead', 'developer'] as const).filter((key) => !already.has(key));
-    if (missing.length === 0) return;
+
+    const roleInfoByKey = new Map<string, { id: string; grantedKeys: Set<string> }>();
+    for (const row of existing.rows) {
+      let info = roleInfoByKey.get(row.system_key);
+      if (!info) {
+        info = { id: row.id, grantedKeys: new Set() };
+        roleInfoByKey.set(row.system_key, info);
+      }
+      if (row.permission_key) info.grantedKeys.add(row.permission_key);
+    }
+
+    const systemKeys = ['admin', 'lead', 'developer'] as const;
+    const missingRoleKeys = systemKeys.filter((key) => !roleInfoByKey.has(key));
+    const staleRoleKeys = systemKeys.filter((key) => {
+      const info = roleInfoByKey.get(key);
+      return info && SYSTEM_ROLE_PERMISSIONS[key].some((grantKey) => !info.grantedKeys.has(grantKey));
+    });
+
+    if (missingRoleKeys.length === 0 && staleRoleKeys.length === 0) return; // fast path — the common case after first seed
 
     await this.ensurePermissionCatalogSeeded();
     const permissionIds = await this.pool.query<{ id: string; key: string }>(`SELECT id, key FROM permissions`);
     const idByKey = new Map(permissionIds.rows.map((r) => [r.key, r.id]));
 
-    for (const systemKey of missing) {
+    for (const systemKey of missingRoleKeys) {
       const result = await this.pool.query<RoleRow>(
         `INSERT INTO roles (org_id, scope, name, is_system, system_key) VALUES ($1, 'org', $2, true, $3)
          ON CONFLICT (org_id, scope, name) DO NOTHING RETURNING *`,
         [orgId, SYSTEM_ROLE_NAMES[systemKey], systemKey],
       );
       const role = result.rows[0];
-      if (!role) continue; // lost a race with a concurrent request seeding the same org — fine, the other insert's bindings stand.
+      if (role) roleInfoByKey.set(systemKey, { id: role.id, grantedKeys: new Set() });
+      // else: lost a race with a concurrent request seeding the same org — no entry, so the grant loop below skips it; the other insert's bindings stand.
+    }
 
-      const grantKeys = SYSTEM_ROLE_PERMISSIONS[systemKey];
+    for (const systemKey of [...missingRoleKeys, ...staleRoleKeys]) {
+      const info = roleInfoByKey.get(systemKey);
+      if (!info) continue;
+
+      const keysToGrant = SYSTEM_ROLE_PERMISSIONS[systemKey].filter((key) => !info.grantedKeys.has(key));
       const bindingValues: unknown[] = [];
-      const bindingRows = grantKeys
+      const bindingRows = keysToGrant
         .map((key) => idByKey.get(key))
         .filter((id): id is string => Boolean(id))
         .map((permissionId, i) => {
-          bindingValues.push(role.id, permissionId);
+          bindingValues.push(info.id, permissionId);
           return `($${i * 2 + 1}, $${i * 2 + 2})`;
         })
         .join(', ');
