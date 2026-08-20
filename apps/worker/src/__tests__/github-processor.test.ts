@@ -9,6 +9,7 @@ const findTreeNodeId = vi.fn();
 const findSymbolNodeId = vi.fn();
 const insertDiscussion = vi.fn();
 const embeddingsUpsert = vi.fn();
+const computeEmbeddingId = vi.fn().mockReturnValue("computed-embedding-id");
 const getPushChangedFiles = vi.fn();
 const getPullRequestChangedFiles = vi.fn();
 const getFileContent = vi.fn();
@@ -28,7 +29,7 @@ vi.mock("../pipeline/embeddings.js", () => ({
   EmbeddingPipeline: vi.fn().mockImplementation(function EmbeddingPipeline() {
     return { upsert: embeddingsUpsert };
   }),
-  computeEmbeddingId: vi.fn().mockReturnValue("computed-embedding-id")
+  computeEmbeddingId
 }));
 vi.mock("@aetherintel/shared", () => ({
   getPushChangedFiles,
@@ -583,6 +584,31 @@ describe("processGithubEvent", () => {
       expect(findTreeNodeId).not.toHaveBeenCalled();
       expect(insertDiscussion).not.toHaveBeenCalled();
     });
+
+    it("computes the embedding id exactly once and shares it between the discussion anchor and the embeddings row", async () => {
+      vi.stubEnv("MOCK_EMBEDDINGS", "true");
+      findTreeNodeId.mockResolvedValue("node-1");
+
+      await processGithubEvent(reviewCommentJob({ entityId: "42" }));
+
+      // Previously computed twice with two different, unrelated hash inputs —
+      // one for the discussion anchor (real headSha/path, sourceType
+      // "comment"), one for the embeddings row (commitSha "n/a", sourceType
+      // "review") — so they could never join back together. Now there's one
+      // computation, reused for both.
+      expect(computeEmbeddingId).toHaveBeenCalledTimes(1);
+      expect(computeEmbeddingId).toHaveBeenCalledWith({
+        repoId: "repo-uuid-1",
+        commitSha: "n/a",
+        filePath: "pull_request_review_comment/42",
+        nodeHash: expect.any(String),
+        sourceType: "review"
+      });
+
+      const discussionEmbeddingId = insertDiscussion.mock.calls[0][0].embeddingId;
+      const upsertedEmbeddingId = embeddingsUpsert.mock.calls[0][0][0].embeddingId;
+      expect(discussionEmbeddingId).toBe(upsertedEmbeddingId);
+    });
   });
 
   describe("embeddings deferral (VOYAGE_API_KEY guard)", () => {
@@ -624,6 +650,29 @@ describe("processGithubEvent", () => {
       "embeds %s events when VOYAGE_API_KEY is set",
       async (eventType) => {
         vi.stubEnv("VOYAGE_API_KEY", "test-key");
+        const result = await processGithubEvent(makeJob({ eventType, payload: { issue: { title: "t", body: "b" } } }));
+        expect(result).toBeNull();
+        expect(embeddingsUpsert).toHaveBeenCalled();
+      }
+    );
+
+    it("embeds the PR title/body when MOCK_EMBEDDINGS=true, even without a VOYAGE_API_KEY", async () => {
+      vi.stubEnv("MOCK_EMBEDDINGS", "true");
+      await processGithubEvent(
+        makeJob({
+          eventType: "pull_request",
+          action: "edited",
+          entityId: "7",
+          payload: { pull_request: { number: 7, title: "Add feature", body: "desc", head: {}, base: {} } }
+        })
+      );
+      expect(embeddingsUpsert).toHaveBeenCalled();
+    });
+
+    it.each(["issues", "issue_comment", "pull_request_review", "pull_request_review_comment"] as const)(
+      "embeds %s events when MOCK_EMBEDDINGS=true, even without a VOYAGE_API_KEY",
+      async (eventType) => {
+        vi.stubEnv("MOCK_EMBEDDINGS", "true");
         const result = await processGithubEvent(makeJob({ eventType, payload: { issue: { title: "t", body: "b" } } }));
         expect(result).toBeNull();
         expect(embeddingsUpsert).toHaveBeenCalled();

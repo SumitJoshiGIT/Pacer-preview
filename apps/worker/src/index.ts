@@ -15,10 +15,12 @@ config();
 const { loadWorkerConfig } = await import("./config.js");
 const { createIngestionWorker } = await import("./worker.js");
 const { createDocsGenerationWorker } = await import("./docs-generation-worker.js");
+const { createSlackQueryWorker } = await import("./slack-query-worker.js");
 
 const workerConfig = loadWorkerConfig();
 const worker = createIngestionWorker(workerConfig);
 const docsGenerationWorker = createDocsGenerationWorker(workerConfig);
+const slackQueryWorker = createSlackQueryWorker(workerConfig);
 
 worker.on("ready", () => {
   console.log("[worker] ingestion worker ready");
@@ -36,11 +38,19 @@ docsGenerationWorker.on("ready", () => {
   console.log("[worker] docs-generation worker ready");
 });
 
+slackQueryWorker.on("ready", () => {
+  console.log("[worker] slack-query worker ready");
+});
+
+slackQueryWorker.on("completed", (job) => {
+  console.log("[worker] slack-query job completed", { id: job.id });
+});
+
 const closeSignals: NodeJS.Signals[] = ["SIGINT", "SIGTERM"];
 
 for (const signal of closeSignals) {
   process.on(signal, async () => {
-    await Promise.all([worker.close(), docsGenerationWorker.close()]);
+    await Promise.all([worker.close(), docsGenerationWorker.close(), slackQueryWorker.close()]);
     process.exit(0);
   });
 }

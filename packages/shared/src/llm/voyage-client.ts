@@ -1,4 +1,5 @@
 import type { VoyageAIClient } from "voyageai";
+import { mockEmbedTexts } from "./mock-voyage-client.js";
 
 // voyage-code-3, 1024 dims (matryoshka default) — see llm-integration.md §1 for
 // the full provider decision and rationale (pricing, rate limits, why one
@@ -46,6 +47,14 @@ export type VoyageInputType = "query" | "document";
 export async function embedTexts(texts: string[], opts: { inputType: VoyageInputType }): Promise<number[][]> {
   if (texts.length === 0) {
     return [];
+  }
+
+  // Dev-only escape hatch: no real Voyage key exists outside apps/api's
+  // .env.prod, so MOCK_EMBEDDINGS=true (apps/worker/.env) substitutes a
+  // deterministic fake embedding — same shape/dimension, no network call,
+  // no key required. Never set in prod, so this branch never fires there.
+  if (process.env.MOCK_EMBEDDINGS === "true") {
+    return mockEmbedTexts(texts);
   }
 
   const voyage = await getVoyageClient();

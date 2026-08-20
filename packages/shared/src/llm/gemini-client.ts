@@ -7,11 +7,21 @@ import {
   type GenerateDocsSynthesisInput,
   type GenerateDocsSynthesisResult
 } from "./shared.js";
+import type { ProviderConfig } from "./provider.js";
 
 let client: GoogleGenAI | undefined;
 let ApiErrorCtor: typeof ApiError | undefined;
 
-async function getGeminiClient(): Promise<GoogleGenAI> {
+async function getGeminiClient(config?: ProviderConfig): Promise<GoogleGenAI> {
+  if (config) {
+    const apiKey = config.apiKey ?? process.env.GEMINI_API_KEY;
+    if (!apiKey) {
+      throw new Error("GEMINI_API_KEY is not configured");
+    }
+    const mod = await import("@google/genai");
+    ApiErrorCtor = mod.ApiError;
+    return new mod.GoogleGenAI({ apiKey });
+  }
   if (!client) {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -31,15 +41,15 @@ async function getGeminiClient(): Promise<GoogleGenAI> {
 // than the newer 3.5-flash-lite (verified against ai.google.dev/gemini-api/
 // docs/pricing, Aug 2026 — re-check before relying on this long-term, this
 // landscape moves fast).
-function getRetrievalModel(): string {
-  return process.env.GEMINI_RETRIEVAL_MODEL ?? "gemini-3.1-flash-lite";
+function getRetrievalModel(config?: ProviderConfig): string {
+  return config?.model ?? process.env.GEMINI_RETRIEVAL_MODEL ?? "gemini-3.1-flash-lite";
 }
 
 // gemini-2.5-pro, not the "-preview"-suffixed gemini-3.1-pro-preview — GA
 // model IDs only for a default; preview IDs can change or disappear
 // without notice.
-function getDocsGenerationModel(): string {
-  return process.env.GEMINI_DOCS_GENERATION_MODEL ?? "gemini-2.5-pro";
+function getDocsGenerationModel(config?: ProviderConfig): string {
+  return config?.model ?? process.env.GEMINI_DOCS_GENERATION_MODEL ?? "gemini-2.5-pro";
 }
 
 function isGeminiError(err: unknown): boolean {
@@ -65,11 +75,11 @@ async function* textDeltasFrom(stream: AsyncIterable<{ text?: string }>): AsyncI
  * rather than a per-request flag, which is real additional work this pass
  * doesn't build.
  */
-export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<SynthesizeAnswerResult> {
+export async function synthesizeAnswer(input: SynthesizeAnswerInput, config?: ProviderConfig): Promise<SynthesizeAnswerResult> {
   const result = await runWithFallback(async () => {
-    const gemini = await getGeminiClient();
+    const gemini = await getGeminiClient(config);
     const stream = await gemini.models.generateContentStream({
-      model: getRetrievalModel(),
+      model: getRetrievalModel(config),
       contents: `${input.context}\n\nQuestion: ${input.question}`,
       config: {
         systemInstruction: input.citationInstructions ?? DEFAULT_CITATION_INSTRUCTIONS,
@@ -85,11 +95,11 @@ export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<Sy
   return { ok: true, stream: result.value };
 }
 
-export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput): Promise<GenerateDocsSynthesisResult> {
+export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput, config?: ProviderConfig): Promise<GenerateDocsSynthesisResult> {
   const result = await runWithFallback(async () => {
-    const gemini = await getGeminiClient();
+    const gemini = await getGeminiClient(config);
     const response = await gemini.models.generateContent({
-      model: getDocsGenerationModel(),
+      model: getDocsGenerationModel(config),
       contents: `${input.prompt}\n\nContext:\n${input.context}`,
       config: { maxOutputTokens: 4096 }
     });

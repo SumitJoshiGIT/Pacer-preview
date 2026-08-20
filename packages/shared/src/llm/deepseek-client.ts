@@ -8,13 +8,23 @@ import {
   type GenerateDocsSynthesisInput,
   type GenerateDocsSynthesisResult
 } from "./shared.js";
+import type { ProviderConfig } from "./provider.js";
 
 const DEEPSEEK_BASE_URL = "https://api.deepseek.com";
 
 let client: OpenAI | undefined;
 let APIErrorCtor: typeof APIError | undefined;
 
-async function getDeepSeekClient(): Promise<OpenAI> {
+async function getDeepSeekClient(config?: ProviderConfig): Promise<OpenAI> {
+  if (config) {
+    const apiKey = config.apiKey ?? process.env.DEEPSEEK_API_KEY;
+    if (!apiKey) {
+      throw new Error("DEEPSEEK_API_KEY is not configured");
+    }
+    const mod = await import("openai");
+    APIErrorCtor = mod.APIError;
+    return new mod.default({ apiKey, baseURL: config.baseUrl ?? DEEPSEEK_BASE_URL });
+  }
   if (!client) {
     const apiKey = process.env.DEEPSEEK_API_KEY;
     if (!apiKey) {
@@ -37,12 +47,12 @@ async function getDeepSeekClient(): Promise<OpenAI> {
 // quick_start/pricing, checked Aug 2026) explicitly flag an upcoming price
 // increase ("a significant increase expected"). Re-check that page before
 // relying on this being the cheapest option long-term.
-function getRetrievalModel(): string {
-  return process.env.DEEPSEEK_RETRIEVAL_MODEL ?? "deepseek-v4-flash";
+function getRetrievalModel(config?: ProviderConfig): string {
+  return config?.model ?? process.env.DEEPSEEK_RETRIEVAL_MODEL ?? "deepseek-v4-flash";
 }
 
-function getDocsGenerationModel(): string {
-  return process.env.DEEPSEEK_DOCS_GENERATION_MODEL ?? "deepseek-v4-pro";
+function getDocsGenerationModel(config?: ProviderConfig): string {
+  return config?.model ?? process.env.DEEPSEEK_DOCS_GENERATION_MODEL ?? "deepseek-v4-pro";
 }
 
 function isDeepSeekError(err: unknown): boolean {
@@ -64,11 +74,11 @@ async function* textDeltasFrom(
  * Bot Q&A synthesis — see claude-client.ts's synthesizeAnswer() for the
  * shared NFR-3.2 contract and its KNOWN LIMITATION note (applies here too).
  */
-export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<SynthesizeAnswerResult> {
+export async function synthesizeAnswer(input: SynthesizeAnswerInput, config?: ProviderConfig): Promise<SynthesizeAnswerResult> {
   const result = await runWithFallback(async () => {
-    const deepseek = await getDeepSeekClient();
+    const deepseek = await getDeepSeekClient(config);
     const stream = await deepseek.chat.completions.create({
-      model: getRetrievalModel(),
+      model: getRetrievalModel(config),
       max_tokens: 1024,
       stream: true,
       messages: [
@@ -85,11 +95,11 @@ export async function synthesizeAnswer(input: SynthesizeAnswerInput): Promise<Sy
   return { ok: true, stream: result.value };
 }
 
-export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput): Promise<GenerateDocsSynthesisResult> {
+export async function generateDocsSynthesis(input: GenerateDocsSynthesisInput, config?: ProviderConfig): Promise<GenerateDocsSynthesisResult> {
   const result = await runWithFallback(async () => {
-    const deepseek = await getDeepSeekClient();
+    const deepseek = await getDeepSeekClient(config);
     const response = await deepseek.chat.completions.create({
-      model: getDocsGenerationModel(),
+      model: getDocsGenerationModel(config),
       max_tokens: 4096,
       messages: [{ role: "user", content: `${input.prompt}\n\nContext:\n${input.context}` }]
     });
