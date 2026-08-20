@@ -1,7 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { createQueryWrapper } from "@/test-utils/react-query";
-import type { Project } from "@/lib/projects-api";
 import type { Impact } from "@/lib/graph-api";
 
 const { getImpact } = vi.hoisted(() => ({
@@ -14,10 +13,10 @@ vi.mock("@/lib/graph-api", async () => {
 
 import { ProjectImpactSection } from "./project-impact-section";
 
-const project: Project = { id: "p-1", orgId: "org-1", name: "API", status: "active" };
+const projectId = "p-1";
 
 function renderSection() {
-  return render(<ProjectImpactSection project={project} />, { wrapper: createQueryWrapper() });
+  return render(<ProjectImpactSection projectId={projectId} />, { wrapper: createQueryWrapper() });
 }
 
 describe("ProjectImpactSection", () => {

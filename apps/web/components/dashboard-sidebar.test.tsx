@@ -114,6 +114,39 @@ describe("DashboardSidebar", () => {
     });
   });
 
+  describe("inside a project route", () => {
+    it("swaps the global nav for the project's own nav items, with a back link", () => {
+      usePathname.mockReturnValue("/dashboard/projects/proj-1/graph");
+      renderSidebar();
+
+      expect(screen.getByRole("link", { name: /back to projects/i })).toHaveAttribute("href", "/dashboard/projects");
+      expect(screen.getByRole("link", { name: "Dashboard" })).toHaveAttribute("href", "/dashboard/projects/proj-1");
+      expect(screen.getByRole("link", { name: "Chat" })).toHaveAttribute("href", "/dashboard/projects/proj-1/chat");
+      expect(screen.getByRole("link", { name: "Graph" })).toHaveAttribute("href", "/dashboard/projects/proj-1/graph");
+      expect(screen.getByRole("link", { name: "Insights" })).toHaveAttribute("href", "/dashboard/projects/proj-1/insights");
+      expect(screen.getByRole("link", { name: "Analytics" })).toHaveAttribute("href", "/dashboard/projects/proj-1/analytics");
+      expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/dashboard/projects/proj-1/settings");
+      expect(screen.queryByText("Overview")).not.toBeInTheDocument();
+      expect(screen.queryByText("Organizations")).not.toBeInTheDocument();
+    });
+
+    it("marks the current project tab active", () => {
+      usePathname.mockReturnValue("/dashboard/projects/proj-1/graph");
+      renderSidebar();
+
+      const graphLink = screen.getByRole("link", { name: "Graph" }).closest("[data-active]");
+      expect(graphLink).toHaveAttribute("data-active", "true");
+    });
+
+    it("does not treat the bare projects list route as a project route", () => {
+      usePathname.mockReturnValue("/dashboard/projects");
+      renderSidebar();
+
+      expect(screen.getByText("Overview")).toBeInTheDocument();
+      expect(screen.queryByRole("link", { name: /back to projects/i })).not.toBeInTheDocument();
+    });
+  });
+
   describe("Inbox unread dot", () => {
     it("shows no dot when there are no unread notifications", async () => {
       getUnreadCount.mockResolvedValue(0);

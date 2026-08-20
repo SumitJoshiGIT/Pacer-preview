@@ -8,7 +8,6 @@ import { KpiCard } from "@/components/kpi-card";
 import type { Status } from "@/components/status-chip";
 import { getEvents, githubKeys } from "@/lib/github-api";
 import { listProjectTasks, taskKeys, type TaskStatus } from "@/lib/tasks-api";
-import type { Project } from "@/lib/projects-api";
 
 // todo/in_progress/done map onto the same neutral/processing/success tokens
 // StatusChip already uses everywhere else (see the Overview page's
@@ -21,17 +20,17 @@ const TASK_STATUS_META: Record<TaskStatus, { label: string; status: Status }> = 
 
 const TASK_STATUS_ORDER: TaskStatus[] = ["todo", "in_progress", "done"];
 
-export function ProjectAnalyticsSection({ project }: { project: Project }) {
+export function ProjectAnalyticsSection({ projectId }: { projectId: string }) {
   const tasksQuery = useQuery({
-    queryKey: taskKeys.list(project.id),
-    queryFn: () => listProjectTasks(project.id),
+    queryKey: taskKeys.list(projectId),
+    queryFn: () => listProjectTasks(projectId),
   });
 
   // Same query key ProjectGithubSection's events panel already uses — React
   // Query dedupes this against that request instead of double-fetching.
   const eventsQuery = useQuery({
-    queryKey: githubKeys.events(project.id),
-    queryFn: () => getEvents(project.id, 50),
+    queryKey: githubKeys.events(projectId),
+    queryFn: () => getEvents(projectId, 50),
   });
 
   const statusCounts = useMemo(() => {

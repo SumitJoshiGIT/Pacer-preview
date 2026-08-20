@@ -1,8 +1,20 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { useQueries, useQuery } from "@tanstack/react-query";
-import { ReactFlow, Background, Controls, MiniMap, Handle, Position, MarkerType, type Node, type Edge } from "@xyflow/react";
+import {
+  ReactFlow,
+  Background,
+  Controls,
+  MiniMap,
+  Handle,
+  Position,
+  MarkerType,
+  type Node,
+  type Edge,
+  type ReactFlowInstance
+} from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
 import dagre from "@dagrejs/dagre";
 import { ChevronRight, File, Folder, GitBranch, MessageSquare, Search, Code2, GitCommit, Users } from "lucide-react";
@@ -20,7 +32,6 @@ import {
   type OwnershipEntry,
   type FileHistoryEntry
 } from "@/lib/graph-api";
-import type { Project } from "@/lib/projects-api";
 
 // A real directory tree — one dagre pass over containment edges only
 // (dir -> subdir, dir -> file, file -> category, category -> leaf), so
@@ -61,6 +72,11 @@ interface FileNodeData extends Record<string, unknown> {
   expanded: boolean;
   onToggleExpand: () => void;
   emphasized: boolean;
+  // Driven by the merged Explorer page's shared selectedPath state (the
+  // file-tree sidebar) — a separate visual channel from `emphasized`
+  // (search-filter dimming), so the two can combine (a selected file that's
+  // also filtered out stays findable).
+  selected: boolean;
 }
 
 interface CategoryNodeData extends Record<string, unknown> {
@@ -187,6 +203,7 @@ interface TreeCallbacks {
   onToggleDir: (path: string) => void;
   onToggleFile: (path: string) => void;
   emphasizedIds: Set<string> | null;
+  selectedPath: string | null;
 }
 
 interface LayoutResult {
@@ -270,7 +287,8 @@ export function layoutTree(
         file,
         expanded,
         onToggleExpand: () => callbacks.onToggleFile(file.path),
-        emphasized: callbacks.emphasizedIds === null || callbacks.emphasizedIds.has(file.path)
+        emphasized: callbacks.emphasizedIds === null || callbacks.emphasizedIds.has(file.path),
+        selected: callbacks.selectedPath === file.path
       } satisfies FileNodeData,
       type: "fileNode",
       draggable: false,
@@ -453,7 +471,12 @@ function FileNode({ data }: { data: FileNodeData }) {
       <TooltipTrigger asChild>
         <div
           className="flex h-full w-full items-center gap-1.5 rounded-md border bg-card/90 px-2 text-xs shadow-sm transition-opacity"
-          style={{ borderColor: status ? STATUS_COLOR[status] : "var(--border)", opacity: data.emphasized ? 1 : 0.3 }}
+          style={{
+            borderColor: status ? STATUS_COLOR[status] : "var(--border)",
+            opacity: data.emphasized ? 1 : 0.3,
+            outline: data.selected ? "2px solid var(--primary)" : undefined,
+            outlineOffset: data.selected ? 1 : undefined
+          }}
         >
           <Handle type="target" position={Position.Left} />
           <button
@@ -594,18 +617,36 @@ const NODE_TYPES = {
   viewAllLeaf: ViewAllLeafNode
 };
 
-export function ProjectGraphCanvasSection({ project, onSelectFile }: { project: Project; onSelectFile?: (path: string) => void }) {
+export function ProjectGraphCanvasSection({
+  projectId,
+  onSelectFile,
+  selectedPath = null
+}: {
+  projectId: string;
+  onSelectFile?: (path: string) => void;
+  // Controlled — driven by ProjectExplorerSection's shared selection state
+  // so the file-tree sidebar and this canvas stay linked. Optional/uncontrolled
+  // uses (none currently) just get no highlight/pan behavior.
+  selectedPath?: string | null;
+}) {
+  const router = useRouter();
+  // Default: jump to the Code Graph route's commit-history view for that
+  // file. Callers only need to override this when embedding the canvas
+  // somewhere that isn't the merged Explorer route (not currently done).
+  const handleSelectFile = onSelectFile ?? ((path: string) => router.push(`/dashboard/projects/${projectId}/graph?path=${encodeURIComponent(path)}`));
+
   const [searchQuery, setSearchQuery] = useState("");
   const [collapsedDirs, setCollapsedDirs] = useState<Set<string>>(new Set());
   const [expandedFiles, setExpandedFiles] = useState<Set<string>>(new Set());
+  const flowInstanceRef = useRef<ReactFlowInstance | null>(null);
 
   const graphQuery = useQuery({
-    queryKey: graphKeys.canvas(project.id),
-    queryFn: () => getGraph(project.id)
+    queryKey: graphKeys.canvas(projectId),
+    queryFn: () => getGraph(projectId)
   });
   const ownershipQuery = useQuery({
-    queryKey: graphKeys.ownership(project.id),
-    queryFn: () => getOwnership(project.id)
+    queryKey: graphKeys.ownership(projectId),
+    queryFn: () => getOwnership(projectId)
   });
 
   const files = graphQuery.data?.nodes ?? [];
@@ -618,8 +659,8 @@ export function ProjectGraphCanvasSection({ project, onSelectFile }: { project: 
   // Graph tab reuses that cache instead of refetching.
   const historyResults = useQueries({
     queries: expandedList.map((path) => ({
-      queryKey: graphKeys.fileHistory(project.id, path),
-      queryFn: () => getFileHistory(project.id, path)
+      queryKey: graphKeys.fileHistory(projectId, path),
+      queryFn: () => getFileHistory(projectId, path)
     }))
   });
   const historyByPath = useMemo(() => {
@@ -674,18 +715,33 @@ export function ProjectGraphCanvasSection({ project, onSelectFile }: { project: 
           else next.add(path);
           return next;
         }),
-      emphasizedIds
+      emphasizedIds,
+      selectedPath
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [graphQuery.data, files, ownershipByPath, symbolsByPath, historyByPath, expandedFiles, collapsedDirs, emphasizedIds]);
+  }, [graphQuery.data, files, ownershipByPath, symbolsByPath, historyByPath, expandedFiles, collapsedDirs, emphasizedIds, selectedPath]);
 
   const depFlowEdges = useMemo(
     () => (layout ? buildDependencyEdges(depEdges, layout.positionedIds, emphasizedIds) : []),
     [layout, depEdges, emphasizedIds]
   );
 
+  // Pans/centers on the externally-selected file when it changes — e.g. a
+  // click in ProjectExplorerSection's file-tree sidebar. Imperative
+  // (instance ref + onInit below), not useReactFlow(), since that hook only
+  // works for descendants of a <ReactFlowProvider>, and this effect runs in
+  // the same component that renders <ReactFlow> itself, not a child of it.
+  useEffect(() => {
+    if (!selectedPath || !layout) return;
+    const node = layout.nodes.find((n) => n.id === selectedPath);
+    if (!node || !node.style) return;
+    const width = typeof node.style.width === "number" ? node.style.width : FILE_WIDTH;
+    const height = typeof node.style.height === "number" ? node.style.height : FILE_HEIGHT;
+    flowInstanceRef.current?.setCenter(node.position.x + width / 2, node.position.y + height / 2, { zoom: 1, duration: 400 });
+  }, [selectedPath, layout]);
+
   if (graphQuery.isLoading || ownershipQuery.isLoading) {
-    return <div className="h-[600px] w-full animate-pulse rounded-xl bg-muted" />;
+    return <div className="h-full w-full animate-pulse rounded-xl bg-muted" />;
   }
 
   if (!graphQuery.data || !layout || files.length === 0) {
@@ -699,7 +755,7 @@ export function ProjectGraphCanvasSection({ project, onSelectFile }: { project: 
   }
 
   return (
-    <Card>
+    <Card className="flex h-full flex-col">
       <CardHeader>
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -725,19 +781,22 @@ export function ProjectGraphCanvasSection({ project, onSelectFile }: { project: 
           </div>
         </div>
       </CardHeader>
-      <CardContent>
+      <CardContent className="min-h-0 flex-1">
         <TooltipProvider delayDuration={150}>
-          <div style={{ height: 600 }} className="overflow-hidden rounded-lg border border-border">
+          <div className="h-full min-h-[420px] overflow-hidden rounded-lg border border-border">
             <ReactFlow
               nodes={layout.nodes}
               edges={[...layout.treeEdges, ...depFlowEdges]}
               nodeTypes={NODE_TYPES}
               colorMode="dark"
               fitView
+              onInit={(instance) => {
+                flowInstanceRef.current = instance;
+              }}
               onNodeClick={(_, node) => {
-                if (node.type === "fileNode") onSelectFile?.((node.data as FileNodeData).file.path);
-                else if (node.type === "symbolLeaf") onSelectFile?.((node.data as SymbolLeafData).path);
-                else if (node.type === "viewAllLeaf") onSelectFile?.((node.data as ViewAllLeafData).path);
+                if (node.type === "fileNode") handleSelectFile((node.data as FileNodeData).file.path);
+                else if (node.type === "symbolLeaf") handleSelectFile((node.data as SymbolLeafData).path);
+                else if (node.type === "viewAllLeaf") handleSelectFile((node.data as ViewAllLeafData).path);
               }}
             >
               <Background />

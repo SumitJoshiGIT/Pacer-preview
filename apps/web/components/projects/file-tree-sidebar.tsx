@@ -6,7 +6,6 @@ import { ChevronRight, File, Folder, GitCommit, MessageSquare, Plus, Minus } fro
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatusChip, type Status } from "@/components/status-chip";
 import { getDiscussions, getFileHistory, getFileTree, graphKeys, type FileTreeEntry } from "@/lib/graph-api";
-import type { Project } from "@/lib/projects-api";
 
 interface TreeDirNode {
   type: "dir";
@@ -240,39 +239,39 @@ function DiscussionsPanel({ projectId, path }: { projectId: string; path: string
   );
 }
 
-interface ProjectCodeGraphSectionProps {
-  project: Project;
-  // Optional controlled selection, so a sibling view (the Graph canvas tab)
-  // can drive which file is selected here too. Falls back to fully local
-  // state when omitted, so existing standalone usage is unaffected.
-  selectedPath?: string | null;
-  onSelectFile?: (path: string) => void;
+interface FileTreeSidebarProps {
+  projectId: string;
+  className?: string;
+  // Controlled — the merged Explorer page owns selection state so this
+  // sidebar and the graph canvas stay linked in both directions.
+  selectedPath: string | null;
+  onSelectFile: (path: string) => void;
 }
 
-export function ProjectCodeGraphSection({ project, selectedPath: controlledPath, onSelectFile: controlledOnSelectFile }: ProjectCodeGraphSectionProps) {
-  const [localSelectedPath, setLocalSelectedPath] = useState<string | null>(null);
-  const selectedPath = controlledPath !== undefined ? controlledPath : localSelectedPath;
-  const onSelectFile = controlledOnSelectFile ?? setLocalSelectedPath;
-
+/**
+ * File tree + (when a file is selected) its commit history and anchored
+ * discussion threads, stacked in a single column for sidebar use — extracted
+ * from the former standalone Code Graph page, which laid the same two
+ * halves out side-by-side. The graph canvas already covers a file's
+ * entities/contributors/commit-preview via its own expand-node UX, so this
+ * sidebar keeps only what the canvas doesn't show: the full commit list and
+ * discussion threads.
+ */
+export function FileTreeSidebar({ projectId, className, selectedPath, onSelectFile }: FileTreeSidebarProps) {
   const treeQuery = useQuery({
-    queryKey: graphKeys.tree(project.id),
-    queryFn: () => getFileTree(project.id)
+    queryKey: graphKeys.tree(projectId),
+    queryFn: () => getFileTree(projectId)
   });
 
   const tree = useMemo(() => (treeQuery.data ? buildFileTree(treeQuery.data.files) : null), [treeQuery.data]);
 
   if (treeQuery.isLoading) {
-    return (
-      <div className="grid gap-4 lg:grid-cols-2">
-        <div className="h-96 w-full animate-pulse rounded-xl bg-muted" />
-        <div className="h-96 w-full animate-pulse rounded-xl bg-muted" />
-      </div>
-    );
+    return <div className={`h-96 w-full animate-pulse rounded-xl bg-muted ${className ?? ""}`} />;
   }
 
   if (!treeQuery.data || !tree) {
     return (
-      <Card>
+      <Card className={className}>
         <CardContent className="py-10 text-center text-sm text-muted-foreground">
           No commits ingested yet. Push a commit to the connected repository to see the code graph here.
         </CardContent>
@@ -281,7 +280,7 @@ export function ProjectCodeGraphSection({ project, selectedPath: controlledPath,
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-2">
+    <div className={`space-y-4 overflow-auto ${className ?? ""}`}>
       <Card>
         <CardHeader>
           <CardTitle>Files</CardTitle>
@@ -295,17 +294,11 @@ export function ProjectCodeGraphSection({ project, selectedPath: controlledPath,
         </CardContent>
       </Card>
 
-      {selectedPath ? (
-        <div className="space-y-4">
-          <CommitHistoryPanel projectId={project.id} path={selectedPath} />
-          <DiscussionsPanel projectId={project.id} path={selectedPath} />
-        </div>
-      ) : (
-        <Card>
-          <CardContent className="py-10 text-center text-sm text-muted-foreground">
-            Select a file to see its commit history.
-          </CardContent>
-        </Card>
+      {selectedPath && (
+        <>
+          <CommitHistoryPanel projectId={projectId} path={selectedPath} />
+          <DiscussionsPanel projectId={projectId} path={selectedPath} />
+        </>
       )}
     </div>
   );

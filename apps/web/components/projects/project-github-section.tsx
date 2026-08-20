@@ -17,7 +17,6 @@ import {
   removeRepository,
   type RepositoryState,
 } from "@/lib/github-api";
-import type { Project } from "@/lib/projects-api";
 
 const REPO_STATE_CHIP: Record<RepositoryState, { status: Status; label: string }> = {
   connected: { status: "success", label: "Connected" },
@@ -41,25 +40,25 @@ function formatDateTime(value: string): string {
   });
 }
 
-export function ProjectGithubSection({ project }: { project: Project }) {
+export function ProjectGithubSection({ projectId }: { projectId: string }) {
   const queryClient = useQueryClient();
   const [error, setError] = useState<string | null>(null);
 
   const repoQuery = useQuery({
-    queryKey: githubKeys.repository(project.id),
-    queryFn: () => getRepository(project.id),
+    queryKey: githubKeys.repository(projectId),
+    queryFn: () => getRepository(projectId),
   });
   const repo = repoQuery.data ?? null;
 
   const candidatesQuery = useQuery({
-    queryKey: githubKeys.candidates(project.id),
-    queryFn: () => getCandidates(project.id),
+    queryKey: githubKeys.candidates(projectId),
+    queryFn: () => getCandidates(projectId),
     enabled: repo === null,
   });
 
   const eventsQuery = useQuery({
-    queryKey: githubKeys.events(project.id),
-    queryFn: () => getEvents(project.id),
+    queryKey: githubKeys.events(projectId),
+    queryFn: () => getEvents(projectId),
     enabled: repo !== null,
     // Polling, not a general app default — this panel exists specifically so
     // you can watch webhook deliveries arrive live while verifying the
@@ -68,12 +67,12 @@ export function ProjectGithubSection({ project }: { project: Project }) {
   });
 
   function invalidateRepoState() {
-    queryClient.invalidateQueries({ queryKey: githubKeys.repository(project.id) });
-    queryClient.invalidateQueries({ queryKey: githubKeys.candidates(project.id) });
+    queryClient.invalidateQueries({ queryKey: githubKeys.repository(projectId) });
+    queryClient.invalidateQueries({ queryKey: githubKeys.candidates(projectId) });
   }
 
   const connectMutation = useMutation({
-    mutationFn: () => getInstallUrl(project.id),
+    mutationFn: () => getInstallUrl(projectId),
     onSuccess: (url) => {
       window.location.href = url;
     },
@@ -82,7 +81,7 @@ export function ProjectGithubSection({ project }: { project: Project }) {
 
   const attachMutation = useMutation({
     mutationFn: (candidate: { githubRepoId: string; fullName: string; installationId: string }) =>
-      addRepository(project.id, candidate),
+      addRepository(projectId, candidate),
     onSuccess: () => {
       invalidateRepoState();
       setError(null);
@@ -91,7 +90,7 @@ export function ProjectGithubSection({ project }: { project: Project }) {
   });
 
   const disconnectMutation = useMutation({
-    mutationFn: () => removeRepository(project.id),
+    mutationFn: () => removeRepository(projectId),
     onSuccess: () => {
       invalidateRepoState();
       setError(null);

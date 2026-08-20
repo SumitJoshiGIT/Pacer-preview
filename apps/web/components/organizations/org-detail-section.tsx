@@ -33,6 +33,7 @@ import { listProjects, projectKeys, type CreateProjectInput, type ProjectStatus,
 import { OrganizationFormDialog } from "./organization-form-dialog";
 import { DeleteOrgAlertDialog } from "./delete-org-alert-dialog";
 import { OrgInviteDialog } from "./org-invite-dialog";
+import { OrgLlmConfigSection } from "./org-llm-config-section";
 import { RolesTab } from "./roles-tab";
 import { TeamsTab } from "./teams-tab";
 
@@ -192,7 +193,7 @@ function OrgDetailBody({ org, onDeleted }: { org: { id: string; name: string; sl
           <RolesTab orgId={org.id} />
         </TabsContent>
 
-        <TabsContent value="settings" className="mt-4 space-y-4">
+        <TabsContent value="settings" className="mt-4 space-y-6">
           <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
@@ -217,6 +218,8 @@ function OrgDetailBody({ org, onDeleted }: { org: { id: string; name: string; sl
               Delete organization
             </Button>
           </div>
+
+          <OrgLlmConfigSection orgId={org.id} />
         </TabsContent>
       </Tabs>
 
