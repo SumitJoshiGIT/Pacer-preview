@@ -1,6 +1,6 @@
 ---
 title: 'Appendix A: Final Project Report'
-description: Executive summary, ownership, timeline, and evaluation criteria for Aether.
+description: Executive summary, ownership, timeline, and evaluation criteria for Pacer.
 slug: appendix/final-report
 ---
 
@@ -13,7 +13,7 @@ Date: 2026-08-05
 
 ## Executive summary
 
-Aether gives engineering teams visibility into **who knows what**, where **technical debt** concentrates, and which modules have a low **bus factor**. It combines static code analysis, developer chat, and hybrid graph + vector retrieval.
+Pacer gives engineering teams visibility into **who knows what**, where **technical debt** concentrates, and which modules have a low **bus factor**. It combines static code analysis, developer chat, and hybrid graph + vector retrieval.
 
 ### Capabilities
 
@@ -58,7 +58,7 @@ Each role owns spec, implementation, tests, and docs for their modules.
 
 - Working prototype (ingest → store → retrieve → UI/bot)
 - Bot integration demo
-- Docs: [Software Requirements](/orientation/what-aether-is/), this report, developer setup, API docs
+- Docs: [Software Requirements](/orientation/what-pacer-is/), this report, developer setup, API docs
 
 ## Scope
 
@@ -130,7 +130,7 @@ flowchart LR
 
 ## References
 
-- [Software Requirements](/orientation/what-aether-is/)
+- [Software Requirements](/orientation/what-pacer-is/)
 - [Repository Structure](/orientation/repository-map/)
 - [GitHub Integration](/architecture/github-integration/)
 - [Getting Started](/orientation/getting-started/)

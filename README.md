@@ -1,8 +1,13 @@
-# Aether — Docs Preview
+# Pacer — Docs Preview
 
-This branch (`docs-preview`) is a **docs-and-specs-only snapshot** of the Aether project: no application source. It exists to give a public preview of what the app is about — architecture, requirements, and design decisions — without publishing the codebase itself.
+This branch (`preview`) is a **docs-and-specs-only snapshot** of the Pacer project: no application source. It exists to give a public preview of what the app is about — architecture, requirements, and design decisions — without publishing the codebase itself.
 
 Codebase & developer intelligence platform — ownership visibility, technical debt signals, and cited answers from code + chat.
+
+## Links
+
+- **Live app:** [apps.pacer.sumitjoshi99k.tech](https://apps.pacer.sumitjoshi99k.tech)
+- **Docs preview:** [sumitjoshigit.github.io/pacer](https://sumitjoshigit.github.io/pacer/)
 
 ## What's here
 
@@ -19,6 +24,4 @@ pnpm install
 pnpm dev
 ```
 
-## Live site
-
-See the repository's GitHub Pages deployment (built from this branch via `.github/workflows/deploy.yml`).
+Note: the docs site above is deployed from `main`, not from this branch — pushes to `preview` don't trigger a deploy.

@@ -1,14 +1,14 @@
 ---
-title: 'Chapter 1: What Aether Is'
-description: Product scope, functional requirements, NFRs, and stack for Aether.
-slug: orientation/what-aether-is
+title: 'Chapter 1: What Pacer Is'
+description: Product scope, functional requirements, NFRs, and stack for Pacer.
+slug: orientation/what-pacer-is
 ---
 
 :::note[Chapter 1 · Part I — Orientation]
-**What you'll learn:** what Aether does, who it's for, and the requirements every later chapter's design decisions trace back to. No prerequisites — this is where the course starts.
+**What you'll learn:** what Pacer does, who it's for, and the requirements every later chapter's design decisions trace back to. No prerequisites — this is where the course starts.
 :::
 
-Aether is a Codebase & Developer Intelligence platform. It connects GitHub (and later GitLab), Slack/Discord, and a hybrid graph + vector store so teams can see ownership risk, technical debt hotspots, and answer codebase questions with citations.
+Pacer is a Codebase & Developer Intelligence platform. It connects GitHub (and later GitLab), Slack/Discord, and a hybrid graph + vector store so teams can see ownership risk, technical debt hotspots, and answer codebase questions with citations.
 
 ## Platform shape
 
@@ -19,7 +19,7 @@ flowchart TB
     CHAT[Slack / Discord]
   end
 
-  subgraph platform [Aether]
+  subgraph platform [Pacer]
     ING[Ingestion API + Workers]
     STORE[(Postgres + pgvector)]
     API[Retrieval APIs]

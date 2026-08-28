@@ -1,10 +1,10 @@
 ---
 title: 'Chapter 15: Code of Conduct'
 description: Expected behavior and reporting guidelines for contributors.
-slug: working-on-aether/code-of-conduct
+slug: working-on-pacer/code-of-conduct
 ---
 
-:::note[Chapter 15 · Part III — Working on Aether]
+:::note[Chapter 15 · Part III — Working on Pacer]
 **What you'll learn:** expected behavior and how to report a violation. Short, and the last chapter of "how the codebase and its process work today" — Part IV that follows is where the design goes next.
 :::
 

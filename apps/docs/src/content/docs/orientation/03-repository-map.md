@@ -8,7 +8,7 @@ slug: orientation/repository-map
 **What you'll learn:** the monorepo layout — what lives where, and which package owns which responsibility — so every file path mentioned in Part II actually means something to you. **Builds on:** [Chapter 2](/orientation/getting-started/)'s running stack.
 :::
 
-Aether is a pnpm workspaces monorepo. Change application code under `apps/` and `packages/`; treat build outputs as disposable.
+Pacer is a pnpm workspaces monorepo. Change application code under `apps/` and `packages/`; treat build outputs as disposable.
 
 ## Layout
 
@@ -46,7 +46,7 @@ packages/
 
 ### `apps/api`
 
-NestJS control-plane API: auth, users, orgs (multi-tenancy), projects, tasks, files, reports, notifications, and Razorpay payments — plus GitHub/Slack webhook ingress and hybrid graph/vector retrieval. Routes, DTOs, and typed method signatures are wired up per [`openapi.yaml`](https://github.com/SumitJoshiGIT/Final-Year-Major-Project/blob/main/apps/api/openapi.yaml); see [System Design](/architecture/system-design/) for the full request-flow picture.
+NestJS control-plane API: auth, users, orgs (multi-tenancy), projects, tasks, files, reports, notifications, and Razorpay payments — plus GitHub/Slack webhook ingress and hybrid graph/vector retrieval. Routes, DTOs, and typed method signatures are wired up per [`openapi.yaml`](https://github.com/SumitJoshiGIT/pacer/blob/main/apps/api/openapi.yaml); see [System Design](/architecture/system-design/) for the full request-flow picture.
 
 | Path | Purpose |
 | --- | --- |

@@ -1,11 +1,11 @@
 ---
 title: 'Chapter 2: Getting Started'
-description: Install dependencies and run the Aether stack locally.
+description: Install dependencies and run the Pacer stack locally.
 slug: orientation/getting-started
 ---
 
 :::note[Chapter 2 · Part I — Orientation]
-**What you'll learn:** how to get Postgres, Redis, the API, the worker, and the web app all running on your machine. **Builds on:** [Chapter 1](/orientation/what-aether-is/)'s picture of what these pieces are for.
+**What you'll learn:** how to get Postgres, Redis, the API, the worker, and the web app all running on your machine. **Builds on:** [Chapter 1](/orientation/what-pacer-is/)'s picture of what these pieces are for.
 :::
 
 Get a working local environment in a few minutes. You will run Postgres/Redis via Docker, then start the API, worker, and web app.
@@ -77,8 +77,8 @@ pnpm run dev:web
 
 ## Next steps
 
-- [Developer Workflow](/working-on-aether/developer-workflow/) — branching, PR checklist, common failures
-- [Testing Strategy](/working-on-aether/testing-strategy/) — where tests live and how to run them
+- [Developer Workflow](/working-on-pacer/developer-workflow/) — branching, PR checklist, common failures
+- [Testing Strategy](/working-on-pacer/testing-strategy/) — where tests live and how to run them
 - [Repository Map](/orientation/repository-map/) — what each package owns
 - [GitHub Integration](/architecture/github-integration/) — webhook → queue → graph/vector flow
 

@@ -153,7 +153,7 @@ The bigger gap sits just outside this file entirely: **nothing in the running sy
 
 ## Testing this without a live webhook
 
-Since nothing enqueues a job yet, both the test suite (`apps/worker/src/__tests__/`) and manual verification construct an `IngestionJob` by hand and call `processGithubEvent` or the pipeline classes directly — mocking the `pg` `Pool` for unit tests (`GraphStore`/`PostgresIdempotencyStore`/`RepositoryResolver` all take an injected `Pool`, exactly so this works without a live database), and a real local Postgres for integration-level smoke checks. This is the same shape [Chapter 12](/working-on-aether/testing-strategy/) recommends generally: fast, DB-mocked unit tests for the pipeline classes' SQL, plus a manual live pass against the real schema before trusting a change.
+Since nothing enqueues a job yet, both the test suite (`apps/worker/src/__tests__/`) and manual verification construct an `IngestionJob` by hand and call `processGithubEvent` or the pipeline classes directly — mocking the `pg` `Pool` for unit tests (`GraphStore`/`PostgresIdempotencyStore`/`RepositoryResolver` all take an injected `Pool`, exactly so this works without a live database), and a real local Postgres for integration-level smoke checks. This is the same shape [Chapter 12](/working-on-pacer/testing-strategy/) recommends generally: fast, DB-mocked unit tests for the pipeline classes' SQL, plus a manual live pass against the real schema before trusting a change.
 
 ## Related docs
 

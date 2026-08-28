@@ -1,11 +1,11 @@
 ---
 title: 'Chapter 14: Contributing'
-description: TDD workflow and team contribution process for Aether.
-slug: working-on-aether/contributing
+description: TDD workflow and team contribution process for Pacer.
+slug: working-on-pacer/contributing
 ---
 
-:::note[Chapter 14 · Part III — Working on Aether]
-**What you'll learn:** the full contribution process, start to finish — branching, TDD, PRs, CI gates, reviews, releases. **Builds on:** [Chapter 12](/working-on-aether/developer-workflow/) and [Chapter 13](/working-on-aether/testing-strategy/), assembled into one process.
+:::note[Chapter 14 · Part III — Working on Pacer]
+**What you'll learn:** the full contribution process, start to finish — branching, TDD, PRs, CI gates, reviews, releases. **Builds on:** [Chapter 12](/working-on-pacer/developer-workflow/) and [Chapter 13](/working-on-pacer/testing-strategy/), assembled into one process.
 :::
 
 This document describes the recommended Test-Driven Development (TDD) workflow and team contribution process.
@@ -69,5 +69,5 @@ This document describes the recommended Test-Driven Development (TDD) workflow a
 
 ---
 
-**Continue to [Chapter 15: Code of Conduct](/working-on-aether/code-of-conduct/)** — item 9 above, in full.
+**Continue to [Chapter 15: Code of Conduct](/working-on-pacer/code-of-conduct/)** — item 9 above, in full.
 

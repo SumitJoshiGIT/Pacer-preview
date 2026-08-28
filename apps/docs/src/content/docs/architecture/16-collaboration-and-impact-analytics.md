@@ -8,7 +8,7 @@ slug: architecture/collaboration-and-impact-analytics
 **What you'll learn:** why FR-5 exists, how discussion threads anchor to a diff hunk instead of a whole file, how impact scores stay explainable and resistant to gaming, and why bus-factor/knowledge-distribution reuses the existing reports pipeline instead of inventing a new one. **Builds on:** [Chapter 4](/architecture/system-design/)'s graph schema and reports pipeline, [Chapter 8](/architecture/github-integration/)'s webhook ingestion, and the Code Graph feature already shipped (`GraphService`, `apps/api/src/graph/`, the dashboard's Code Graph tab).
 :::
 
-FR-5 exists because of a market gap, not a feature request: today, getting what this chapter describes means running three separate vendor products with three incompatible data models — a code-navigation tool (Sourcegraph), a discussion-on-code tool (CodeStream/Swimm), and an engineering-analytics tool (CodeScene/GitClear/Jellyfish). None of them share a graph. Aether already has the one thing none of those vendors have: a single event-driven pipeline turning live GitHub webhooks into one unified commit/file/author graph in one Postgres schema (Chapter 8). FR-5 is what it takes to extend that graph two directions — down into the conversation that produced a diff, and up into a defensible, inspectable statement of who is doing what — instead of bolting on a fourth disconnected tool.
+FR-5 exists because of a market gap, not a feature request: today, getting what this chapter describes means running three separate vendor products with three incompatible data models — a code-navigation tool (Sourcegraph), a discussion-on-code tool (CodeStream/Swimm), and an engineering-analytics tool (CodeScene/GitClear/Jellyfish). None of them share a graph. Pacer already has the one thing none of those vendors have: a single event-driven pipeline turning live GitHub webhooks into one unified commit/file/author graph in one Postgres schema (Chapter 8). FR-5 is what it takes to extend that graph two directions — down into the conversation that produced a diff, and up into a defensible, inspectable statement of who is doing what — instead of bolting on a fourth disconnected tool.
 
 ## Why this design, not the obvious alternatives
 
@@ -31,7 +31,7 @@ The one hard constraint every one of these tools is now reacting to: **66% of de
 | FR-5.3 | Surface bus factor / knowledge concentration ("knowledge islands") per file and directory, distinct from and prioritized over general "developer performance" scoring |
 | FR-5.4 | Unify navigation, conversation, and analytics in one graph — selecting a hotspot or impact score opens directly into that file's real tree, history, and discussion thread |
 
-(Full FR/NFR table: [Chapter 1](/orientation/what-aether-is/#functional-requirements).)
+(Full FR/NFR table: [Chapter 1](/orientation/what-pacer-is/#functional-requirements).)
 
 ## Design 1 — Diff-hunk-anchored discussion (FR-5.1)
 
@@ -122,7 +122,7 @@ This is not a UX nicety — it's the direct, cited response to the 66%-distrust 
 
 ## Related docs
 
-- [Chapter 1: What Aether Is](/orientation/what-aether-is/) — FR-5, NFR-4.1
+- [Chapter 1: What Pacer Is](/orientation/what-pacer-is/) — FR-5, NFR-4.1
 - [Chapter 4: System Design](/architecture/system-design/) — graph schema, reports pipeline, existing `/graph/*` endpoints
 - [Chapter 8: GitHub Integration](/architecture/github-integration/) — webhook → worker → graph flow this design extends
 - [Chapter 9: Vector DB & LLM Integration](/architecture/vector-search-and-llm/) — where discussion text itself is embedded

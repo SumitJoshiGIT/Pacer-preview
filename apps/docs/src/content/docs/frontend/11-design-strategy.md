@@ -8,27 +8,27 @@ slug: frontend/design-strategy
 **What you'll learn:** the researched UI/UX direction `apps/web` is built toward — navigation shape, processing-state UI, dashboard vocabulary, color system. **Builds on:** [Chapter 4](/architecture/system-design/)'s data model. Written as a pre-implementation design proposal — much of the sidebar shell, status chips, and RBAC-gated navigation it proposes has since been built; treat this as the *why* behind those choices, not a live description of every current pixel.
 :::
 
-This is a **direction, not a pixel design** — `apps/web`'s pages were deliberately bare when this was written (see [Authentication](/architecture/authentication/)'s frontend integration work); the actual visual design was intentionally deferred at that point. What follows is grounded in six real products, researched in two rounds, chosen because their core flow or their execution quality is directly relevant to Aether:
+This is a **direction, not a pixel design** — `apps/web`'s pages were deliberately bare when this was written (see [Authentication](/architecture/authentication/)'s frontend integration work); the actual visual design was intentionally deferred at that point. What follows is grounded in six real products, researched in two rounds, chosen because their core flow or their execution quality is directly relevant to Pacer:
 
 **Round 1 — shape-alike products** (GitHub-integrated, webhook/event-driven, developer-facing dashboards, org billing): [Sourcegraph](https://sourcegraph.com), [Codecov](https://about.codecov.io), [Swarmia](https://www.swarmia.com).
 
-**Round 2 — UX exemplars** (chosen for execution quality, not just similar shape — Vercel in particular is close to a 1:1 analog of Aether's own pipeline): [Linear](https://linear.app), [Vercel](https://vercel.com), [Stripe](https://stripe.com).
+**Round 2 — UX exemplars** (chosen for execution quality, not just similar shape — Vercel in particular is close to a 1:1 analog of Pacer's own pipeline): [Linear](https://linear.app), [Vercel](https://vercel.com), [Stripe](https://stripe.com).
 
-Round 1's research covered mostly public marketing/docs surfaces rather than each product's actual logged-in dashboard chrome — the navigation-structure recommendations below are informed by that research but finalized against Aether's own data model (orgs → projects → repos → tasks/reports, see [System Design](/architecture/system-design/) Step 4), not copied wholesale.
+Round 1's research covered mostly public marketing/docs surfaces rather than each product's actual logged-in dashboard chrome — the navigation-structure recommendations below are informed by that research but finalized against Pacer's own data model (orgs → projects → repos → tasks/reports, see [System Design](/architecture/system-design/) Step 4), not copied wholesale.
 
 ## The single most important finding: async processing *is* the product
 
-Aether's core value loop — connect a repo, wait for it to be processed, see results — is not a side detail of the UI, it's the primary surface. This is exactly Vercel's build pipeline, Codecov's coverage sync, and Sourcegraph's Code Insights progress tracking. Concretely:
+Pacer's core value loop — connect a repo, wait for it to be processed, see results — is not a side detail of the UI, it's the primary surface. This is exactly Vercel's build pipeline, Codecov's coverage sync, and Sourcegraph's Code Insights progress tracking. Concretely:
 
 - **Name states explicitly and map each to one color.** The current dashboard already documents the right state machine (`connected → indexing → indexed → live_webhook`) — keep it, and give each state a color: green = ready/live, amber = actively processing, red = error. Vercel's own deployment states (`QUEUED`, `BUILDING`, `READY`, `ERROR`, `CANCELED`, `DELETED`) are the reference shape.
 - **Animate the status indicator while active, not just color it.** Vercel's status dot visibly pulses during `BUILDING`/`QUEUED` and goes static the instant it reaches a terminal state — the *animation* is what signals "this is happening right now," independent of color. Nothing in the current mock UI does this (the KPI cards and billing panel are static text).
-- **Break processing into named sub-steps with individual timing**, not one opaque spinner. Aether's own schema already has the right granularity for this (`ingestion_events`, `commit_trees` — see System Design Step 5) — e.g. "cloning → parsing → embedding → graph build," each with its own duration, the way Vercel breaks a build into building → checking → assigning domains.
-- **Narrate the wait in copy.** Codecov's onboarding explicitly says "it may take a few moments for your repositories to sync and appear" rather than leaving a blank screen. Aether's onboarding (documented in the current dashboard mock) should do the same between "select repos" and first real data.
+- **Break processing into named sub-steps with individual timing**, not one opaque spinner. Pacer's own schema already has the right granularity for this (`ingestion_events`, `commit_trees` — see System Design Step 5) — e.g. "cloning → parsing → embedding → graph build," each with its own duration, the way Vercel breaks a build into building → checking → assigning domains.
+- **Narrate the wait in copy.** Codecov's onboarding explicitly says "it may take a few moments for your repositories to sync and appear" rather than leaving a blank screen. Pacer's onboarding (documented in the current dashboard mock) should do the same between "select repos" and first real data.
 
 ## Two navigation systems, not one
 
 - **Marketing (`/`)** — minimal top nav: logo, a few links, one CTA. This matches every marketing site researched across both rounds (Sourcegraph, Swarmia, Vercel, Stripe, Linear all keep their public top nav restrained) and roughly matches the current homepage already.
-- **Authenticated app (`/dashboard/*`)** — a persistent left sidebar plus a top bar. Linear's own team calls this the "inverted L-shape" — fixed sidebar + top bar forming the app's chrome, everything else flexible content — and describes it as the pattern "every modern SaaS copies" (Notion, Slack, Discord); Vercel's dashboard uses the same shape. For Aether specifically this isn't just trend-following: the nested entity model (org → project → repo → task/report) means users need to jump between siblings — switch project, switch repo — without losing dashboard context, which is exactly what a persistent sidebar is for.
+- **Authenticated app (`/dashboard/*`)** — a persistent left sidebar plus a top bar. Linear's own team calls this the "inverted L-shape" — fixed sidebar + top bar forming the app's chrome, everything else flexible content — and describes it as the pattern "every modern SaaS copies" (Notion, Slack, Discord); Vercel's dashboard uses the same shape. For Pacer specifically this isn't just trend-following: the nested entity model (org → project → repo → task/report) means users need to jump between siblings — switch project, switch repo — without losing dashboard context, which is exactly what a persistent sidebar is for.
 
 Proposed sidebar sections, gated by the existing `admin | lead | developer` RBAC roles where relevant: **Overview** (org-level KPIs) / **Projects** (list → repo detail, matching Vercel's project-list → project-detail → deployment-detail drill-down depth) / **Reports** / **Team & Roles** / **Billing** (admin-only) / **Settings** (admin-only).
 
@@ -48,7 +48,7 @@ Linear's redesign write-up is useful here even without adopting their exact tool
 
 - The homepage's current Plans section is three prose-blurb cards. Evolve toward Codecov's pattern: tier cards plus a shared feature-comparison table below them — checkmarks for boolean features, hard numbers for quantitative limits.
 - The dashboard's Billing Entitlements panel already has the right raw numbers (`2/5` repos, `28/500` index jobs, `128k/500k` embeddings) but presents them as a plain text list. Convert each to an actual usage-meter progress bar against its limit — Stripe's single-purpose-small-visual-per-metric discipline.
-- If Aether ever exposes API keys/tokens to users, Stripe's scoped-permission key model (explicit Read/Write/None per resource at creation time, not all-or-nothing keys) is a reusable pattern worth remembering — a future consideration, not immediate work.
+- If Pacer ever exposes API keys/tokens to users, Stripe's scoped-permission key model (explicit Read/Write/None per resource at creation time, not all-or-nothing keys) is a reusable pattern worth remembering — a future consideration, not immediate work.
 
 ## Visual restraint checklist
 
@@ -56,7 +56,7 @@ Linear's redesign write-up is useful here even without adopting their exact tool
 - Don't let the marketing top nav grow into a mega-menu — logo, a few links, one CTA, nothing more.
 - Don't use a dense, unstyled table as a *primary* view — reserve tables for drill-down.
 - Don't use a bare spinner or blank screen for anything that takes more than a couple of seconds — narrate it (Codecov) and animate a status indicator (Vercel) instead.
-- Don't ask for configuration you can auto-detect. Vercel's onboarding is two screens total, with framework/build settings auto-detected rather than asked — the upper bound to aim for. Aether's existing four-step onboarding (install app → select repos → initial index → enable live webhooks) is already reasonably tight; the goal is not adding steps to it, not cutting further.
+- Don't ask for configuration you can auto-detect. Vercel's onboarding is two screens total, with framework/build settings auto-detected rather than asked — the upper bound to aim for. Pacer's existing four-step onboarding (install app → select repos → initial index → enable live webhooks) is already reasonably tight; the goal is not adding steps to it, not cutting further.
 
 ## Component inventory to build first, in order of leverage
 
@@ -80,4 +80,4 @@ Round 2: [linear.app/now/how-we-redesigned-the-linear-ui](https://linear.app/now
 
 ---
 
-**Continue to [Chapter 12: Developer Workflow](/working-on-aether/developer-workflow/)** — Part II covered what Aether *is*; Part III covers what it's like to actually work on it.
+**Continue to [Chapter 12: Developer Workflow](/working-on-pacer/developer-workflow/)** — Part II covered what Pacer *is*; Part III covers what it's like to actually work on it.

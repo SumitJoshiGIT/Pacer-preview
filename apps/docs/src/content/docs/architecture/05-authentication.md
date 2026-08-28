@@ -5,10 +5,10 @@ slug: architecture/authentication
 ---
 
 :::note[Chapter 5 · Part II — Architecture]
-**What you'll learn:** how a person actually gets into Aether — Better Auth, session cookies, and the JWT bearer tokens every other authenticated request in this course depends on. **Builds on:** [Chapter 4](/architecture/system-design/)'s container map.
+**What you'll learn:** how a person actually gets into Pacer — Better Auth, session cookies, and the JWT bearer tokens every other authenticated request in this course depends on. **Builds on:** [Chapter 4](/architecture/system-design/)'s container map.
 :::
 
-Aether's identity and authorization layer is owned entirely by [Better Auth](https://www.better-auth.com), mounted inside `apps/api` at `/api/v1/auth/*` — see `apps/api/src/auth/better-auth.instance.ts`. This document covers both the backend and the `apps/web` frontend integration, all of which is built and verified.
+Pacer's identity and authorization layer is owned entirely by [Better Auth](https://www.better-auth.com), mounted inside `apps/api` at `/api/v1/auth/*` — see `apps/api/src/auth/better-auth.instance.ts`. This document covers both the backend and the `apps/web` frontend integration, all of which is built and verified.
 
 ## Two mechanisms, one reason
 

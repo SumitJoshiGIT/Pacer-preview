@@ -1,14 +1,14 @@
 ---
 title: 'Appendix B: Agent Prompts'
-description: Copy-paste prompts for mentoring and architecture work on Aether.
+description: Copy-paste prompts for mentoring and architecture work on Pacer.
 slug: appendix/agent-prompts
 ---
 
 :::note[Appendix B]
-Reference material, not part of the chapter sequence — copy-paste system prompts for AI assistants while building Aether. Come back to this any time.
+Reference material, not part of the chapter sequence — copy-paste system prompts for AI assistants while building Pacer. Come back to this any time.
 :::
 
-Reusable system prompts for AI assistants while building Aether. Paste into your agent’s system/instructions field, then ask concrete project questions.
+Reusable system prompts for AI assistants while building Pacer. Paste into your agent’s system/instructions field, then ask concrete project questions.
 
 ## When to use which
 
@@ -51,6 +51,6 @@ WHEN RESPONDING TO PROJECT OR CODE REQUESTS:
 
 ## Tips
 
-- Attach the relevant Aether doc (for example [GitHub Integration](/architecture/github-integration/)) when asking for implementation details
+- Attach the relevant Pacer doc (for example [GitHub Integration](/architecture/github-integration/)) when asking for implementation details
 - Ask for diffs against existing files instead of greenfield rewrites when code already exists
 - Prefer “show the queue contract / schema first” before large code dumps

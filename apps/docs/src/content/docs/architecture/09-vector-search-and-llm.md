@@ -5,10 +5,10 @@ slug: architecture/vector-search-and-llm
 ---
 
 :::note[Chapter 9 · Part II — Architecture]
-**What you'll learn:** which embedding/generation providers Aether uses and why, the two request flows that actually call an LLM, and the failure contract when one is down. **Builds on:** [Chapter 8](/architecture/github-integration/)'s ingested data and [Chapter 4](/architecture/system-design/)'s `embeddings` table sketch, which this chapter fills in.
+**What you'll learn:** which embedding/generation providers Pacer uses and why, the two request flows that actually call an LLM, and the failure contract when one is down. **Builds on:** [Chapter 8](/architecture/github-integration/)'s ingested data and [Chapter 4](/architecture/system-design/)'s `embeddings` table sketch, which this chapter fills in.
 :::
 
-[System Design](/architecture/system-design/) sketches the `embeddings` table (§5) and a retrieval flow (§9), but neither the embedding pipeline nor any LLM generation code exists yet, and §9 never actually shows a generation step — despite [requirements.md](/orientation/what-aether-is/)'s own glossary defining this system as RAG ("retrieval-**augmented generation**"), not retrieval alone. This document is that missing design: which providers, why, the two request flows that actually call an LLM, and the failure contract NFR-3.2 already commits to. It corrects one error in System Design §5 along the way (the `embeddings.vector` dimension) and is the doc that section now points to for the "why."
+[System Design](/architecture/system-design/) sketches the `embeddings` table (§5) and a retrieval flow (§9), but neither the embedding pipeline nor any LLM generation code exists yet, and §9 never actually shows a generation step — despite [requirements.md](/orientation/what-pacer-is/)'s own glossary defining this system as RAG ("retrieval-**augmented generation**"), not retrieval alone. This document is that missing design: which providers, why, the two request flows that actually call an LLM, and the failure contract NFR-3.2 already commits to. It corrects one error in System Design §5 along the way (the `embeddings.vector` dimension) and is the doc that section now points to for the "why."
 
 ## Step 1 — Embedding provider
 
@@ -130,9 +130,9 @@ Each provider client (`claude-client.ts`, `gemini-client.ts`, `openai-client.ts`
 
 Two distinct things live under "flexibility" here — worth being precise about which one this pass actually built, because they solve different problems:
 
-**Built: operator-level provider switching.** `RETRIEVAL_PROVIDER`/`DOCS_GENERATION_PROVIDER` env vars pick which of the four `packages/shared/src/llm/*-client.ts` files answers each path, resolved once per process at call time (`provider.ts`'s dispatcher). This is a real, working cost lever — whoever deploys Aether picks the cheapest provider that meets their quality bar, or mixes providers per path, without touching `apps/api`/`apps/worker` code. This is what Step 2's comparison table and defaults are for.
+**Built: operator-level provider switching.** `RETRIEVAL_PROVIDER`/`DOCS_GENERATION_PROVIDER` env vars pick which of the four `packages/shared/src/llm/*-client.ts` files answers each path, resolved once per process at call time (`provider.ts`'s dispatcher). This is a real, working cost lever — whoever deploys Pacer picks the cheapest provider that meets their quality bar, or mixes providers per path, without touching `apps/api`/`apps/worker` code. This is what Step 2's comparison table and defaults are for.
 
-**Not built: bring-your-own-key (BYOM) / bring-your-own-database (BYOD).** The still-deferred idea, in the same spirit as [System Design §17](/architecture/system-design/#bring-your-own-database-byod): an individual *client/tenant* of a deployed Aether instance supplying their **own** API key or database — so that specific tenant's usage bills to their account, not the platform's — rather than the *operator* picking one provider for everyone. That's a materially bigger feature (per-tenant credential storage, routing requests through a tenant-scoped client instance instead of one process-wide singleton per provider) and remains genuinely not designed or scheduled, per the user's own explicit framing when this was first captured: worth not accidentally foreclosing, not a design constraint to build toward yet.
+**Not built: bring-your-own-key (BYOM) / bring-your-own-database (BYOD).** The still-deferred idea, in the same spirit as [System Design §17](/architecture/system-design/#bring-your-own-database-byod): an individual *client/tenant* of a deployed Pacer instance supplying their **own** API key or database — so that specific tenant's usage bills to their account, not the platform's — rather than the *operator* picking one provider for everyone. That's a materially bigger feature (per-tenant credential storage, routing requests through a tenant-scoped client instance instead of one process-wide singleton per provider) and remains genuinely not designed or scheduled, per the user's own explicit framing when this was first captured: worth not accidentally foreclosing, not a design constraint to build toward yet.
 
 What this pass's provider-switching work happens to preserve for that future: each provider client's public functions still return plain, provider-agnostic shapes (`number[][]` for embeddings; plain text/async-iterable-of-strings for generation — never a raw SDK type) rather than leaking provider-specific types into `apps/api`/`apps/worker` call sites. A future per-tenant BYOM mechanism would extend `provider.ts`'s dispatch (tenant ID → provider + key, instead of env var → provider) without touching any caller — the same headroom the original single-provider design already banked, just exercised now instead of left theoretical.
 
@@ -162,7 +162,7 @@ None of this is likely to be the binding cost constraint for a project at this s
 
 - [System Design](/architecture/system-design/) — §5 (schema), §9 (retrieval flow), §16 (build order), §17 (BYOD/BYOM)
 - [GitHub Integration](/architecture/github-integration/) — where the ingested code/PR/issue/comment text this pipeline embeds actually comes from
-- [Software Requirements](/orientation/what-aether-is/) — FR-2.2, FR-3.4, FR-4.1, NFR-1.2, NFR-3.2
+- [Software Requirements](/orientation/what-pacer-is/) — FR-2.2, FR-3.4, FR-4.1, NFR-1.2, NFR-3.2
 
 ---
 

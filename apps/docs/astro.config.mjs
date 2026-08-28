@@ -4,7 +4,7 @@ import mermaid from 'astro-mermaid';
 
 export default defineConfig({
   site: 'https://SumitJoshiGIT.github.io',
-  base: '/Final-Year-Major-Project',
+  base: '/pacer',
 
   integrations: [
     // Must run before Starlight so ```mermaid fences are transformed
@@ -14,10 +14,10 @@ export default defineConfig({
       enableLog: false,
     }),
     starlight({
-      title: 'Aether Docs',
+      title: 'Pacer Docs',
       // Explicit chapters, not autogenerate-by-directory: the whole point of
       // this structure is a single deliberate reading order (Part I -> II ->
-      // III -> Appendix) that teaches Aether from "what is this" through to
+      // III -> Appendix) that teaches Pacer from "what is this" through to
       // "how do I contribute", regardless of which folder a page's source
       // file happens to live in. Every chapter still links onward to the
       // next one in its own body text too (see each file's closing
@@ -31,7 +31,7 @@ export default defineConfig({
         {
           label: 'Part I · Orientation',
           items: [
-            { label: 'Chapter 1: What Aether Is', link: '/orientation/what-aether-is/' },
+            { label: 'Chapter 1: What Pacer Is', link: '/orientation/what-pacer-is/' },
             { label: 'Chapter 2: Getting Started', link: '/orientation/getting-started/' },
             { label: 'Chapter 3: Finding Your Way Around the Repo', link: '/orientation/repository-map/' },
           ],
@@ -50,12 +50,12 @@ export default defineConfig({
           ],
         },
         {
-          label: 'Part III · Working on Aether',
+          label: 'Part III · Working on Pacer',
           items: [
-            { label: 'Chapter 12: Developer Workflow', link: '/working-on-aether/developer-workflow/' },
-            { label: 'Chapter 13: Testing Strategy', link: '/working-on-aether/testing-strategy/' },
-            { label: 'Chapter 14: Contributing', link: '/working-on-aether/contributing/' },
-            { label: 'Chapter 15: Code of Conduct', link: '/working-on-aether/code-of-conduct/' },
+            { label: 'Chapter 12: Developer Workflow', link: '/working-on-pacer/developer-workflow/' },
+            { label: 'Chapter 13: Testing Strategy', link: '/working-on-pacer/testing-strategy/' },
+            { label: 'Chapter 14: Contributing', link: '/working-on-pacer/contributing/' },
+            { label: 'Chapter 15: Code of Conduct', link: '/working-on-pacer/code-of-conduct/' },
           ],
         },
         {

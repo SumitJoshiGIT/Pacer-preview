@@ -1,14 +1,14 @@
 ---
 title: 'Chapter 4: System Design'
-description: End-to-end system design for Aether — context, containers, data model, and request flows, reconciled against the current boilerplate.
+description: End-to-end system design for Pacer — context, containers, data model, and request flows, reconciled against the current boilerplate.
 slug: architecture/system-design
 ---
 
 :::note[Chapter 4 · Part II — Architecture]
-**What you'll learn:** the whole platform end to end — containers, data model, and request flows — the map that every later chapter in Part II zooms into one piece of. **Builds on:** [Chapter 1](/orientation/what-aether-is/)'s requirements and [Chapter 3](/orientation/repository-map/)'s repo layout. Long chapter — it's the architectural spine the rest of the course hangs off.
+**What you'll learn:** the whole platform end to end — containers, data model, and request flows — the map that every later chapter in Part II zooms into one piece of. **Builds on:** [Chapter 1](/orientation/what-pacer-is/)'s requirements and [Chapter 3](/orientation/repository-map/)'s repo layout. Long chapter — it's the architectural spine the rest of the course hangs off.
 :::
 
-This document walks the Aether platform end to end: who uses it, how the containers fit together, what the data model looks like, and how a request or webhook actually flows through the system. It's written against two sources of truth — the product docs ([Software Requirements](/orientation/what-aether-is/), [GitHub Integration](/architecture/github-integration/), [Repository Structure](/orientation/repository-map/), [Final Project Report](/appendix/final-report/)) and the actual code in `apps/api` (see [`apps/api/STRUCTURE.md`](https://github.com/SumitJoshiGIT/Final-Year-Major-Project/blob/main/apps/api/STRUCTURE.md)) — which used to disagree in a few places. **Step 0** records what was decided so the rest of the document, and the rest of the docs set, can build on one consistent picture instead of hedging.
+This document walks the Pacer platform end to end: who uses it, how the containers fit together, what the data model looks like, and how a request or webhook actually flows through the system. It's written against two sources of truth — the product docs ([Software Requirements](/orientation/what-pacer-is/), [GitHub Integration](/architecture/github-integration/), [Repository Structure](/orientation/repository-map/), [Final Project Report](/appendix/final-report/)) and the actual code in `apps/api` (see [`apps/api/STRUCTURE.md`](https://github.com/SumitJoshiGIT/pacer/blob/main/apps/api/STRUCTURE.md)) — which used to disagree in a few places. **Step 0** records what was decided so the rest of the document, and the rest of the docs set, can build on one consistent picture instead of hedging.
 
 ## Step 0 — Platform decisions
 
@@ -40,7 +40,7 @@ flowchart TB
     PAY[Razorpay]
   end
 
-  subgraph SYS [Aether]
+  subgraph SYS [Pacer]
     WEB[Next.js Dashboard]
     API[Control-plane + Webhook API]
     WRK[Ingestion Workers]
@@ -60,7 +60,7 @@ flowchart TB
   API -->|checkout / webhook| PAY
 ```
 
-Four actor types (from [requirements.md](/orientation/what-aether-is/) and the MVP roles list in [github-integration.md](/architecture/github-integration/)): **Admin** (configure repos, manage billing, retry failed jobs), **Lead** (inspect, limited reprocess), **Developer** (read-only dashboard + bot), and the reporting audience (**Director/CTO**) who mostly consumes dashboards and generated reports.
+Four actor types (from [requirements.md](/orientation/what-pacer-is/) and the MVP roles list in [github-integration.md](/architecture/github-integration/)): **Admin** (configure repos, manage billing, retry failed jobs), **Lead** (inspect, limited reprocess), **Developer** (read-only dashboard + bot), and the reporting audience (**Director/CTO**) who mostly consumes dashboards and generated reports.
 
 ## Step 2 — Container view
 
@@ -71,7 +71,7 @@ flowchart TB
     BOT[Slack/Discord Bot]
   end
 
-  subgraph platform [Aether platform]
+  subgraph platform [Pacer platform]
     API[apps/api — NestJS<br/>control plane + webhook ingress + retrieval]
     Q[(Redis + BullMQ<br/>ingestion-events queue)]
     WRK[apps/worker — BullMQ processors]
@@ -451,7 +451,7 @@ flowchart LR
   SYNTH --> OUT[Response to dashboard or bot]
 ```
 
-Both the dashboard (FR-3.1–3.3) and the bot (FR-4.1) call the same `retrieval` module: graph-only queries for structural views (ownership, blast radius) skip `SYNTH` entirely, while hybrid graph+vector queries for the bot's "why does X do Y" questions (FR-4.1) route through it — an LLM call that turns merged, cited chunks into an actual answer, not just a ranked list, per the RAG definition in [requirements.md](/orientation/what-aether-is/)'s glossary. Always returns `embedding_id`/`node_hash` provenance so the caller can render a citation link back to GitHub/Slack, synthesized or not. NFR-1.1/1.2 (dashboard < 1.5s, bot first token < 1.2s) push graph queries onto indexed columns (`entities_by_hash`, `embeddings_ivfflat`) rather than full scans, cap vector `LIMIT` to keep p95 bounded, and require `SYNTH` itself to stream rather than block — see [Vector DB & LLM Integration](/architecture/vector-search-and-llm/) §2–§3 for the provider/model choice and the full sequence diagram, and NFR-3.2's cached-retrieval fallback in §14 below (also detailed there §5).
+Both the dashboard (FR-3.1–3.3) and the bot (FR-4.1) call the same `retrieval` module: graph-only queries for structural views (ownership, blast radius) skip `SYNTH` entirely, while hybrid graph+vector queries for the bot's "why does X do Y" questions (FR-4.1) route through it — an LLM call that turns merged, cited chunks into an actual answer, not just a ranked list, per the RAG definition in [requirements.md](/orientation/what-pacer-is/)'s glossary. Always returns `embedding_id`/`node_hash` provenance so the caller can render a citation link back to GitHub/Slack, synthesized or not. NFR-1.1/1.2 (dashboard < 1.5s, bot first token < 1.2s) push graph queries onto indexed columns (`entities_by_hash`, `embeddings_ivfflat`) rather than full scans, cap vector `LIMIT` to keep p95 bounded, and require `SYNTH` itself to stream rather than block — see [Vector DB & LLM Integration](/architecture/vector-search-and-llm/) §2–§3 for the provider/model choice and the full sequence diagram, and NFR-3.2's cached-retrieval fallback in §14 below (also detailed there §5).
 
 ## Step 10 — Reports & docs review queue
 
@@ -519,7 +519,7 @@ flowchart TB
 
 ## Step 14 — Observability & reliability
 
-Track per [requirements.md](/orientation/what-aether-is/#non-functional-requirements) NFR-1.x/3.2: ingestion rate by event type, queue lag, webhook→done latency, retry/DLQ counts, reconciliation backlog (every `tree_nodes.embedding_id` must exist in `embeddings`). Alert on sustained retries, growing queue lag, or vector-sync drift. On LLM failure in the retrieval path, fall back to the last cached graph-only result rather than failing the request (NFR-3.2) — webhooks are never dropped to protect this path; they degrade to DLQ instead.
+Track per [requirements.md](/orientation/what-pacer-is/#non-functional-requirements) NFR-1.x/3.2: ingestion rate by event type, queue lag, webhook→done latency, retry/DLQ counts, reconciliation backlog (every `tree_nodes.embedding_id` must exist in `embeddings`). Alert on sustained retries, growing queue lag, or vector-sync drift. On LLM failure in the retrieval path, fall back to the last cached graph-only result rather than failing the request (NFR-3.2) — webhooks are never dropped to protect this path; they degrade to DLQ instead.
 
 ## Step 15 — NFR traceability
 
@@ -556,12 +556,12 @@ so nothing built in the meantime accidentally forecloses them.
 
 ### Bring-your-own-database (BYOD)
 
-Let a client keep their actual data (code graph, embeddings, whatever Aether
+Let a client keep their actual data (code graph, embeddings, whatever Pacer
 currently stores in the hosted Postgres/pgvector instance) in a database *they*
-control, instead of Aether's multi-tenant store. Sketch of the shape, as
+control, instead of Pacer's multi-tenant store. Sketch of the shape, as
 discussed: the client installs a separate companion application — not `apps/web`,
 a distinct client-side/on-prem application — on their own infrastructure. That
-companion talks to the client's own database directly; Aether's hosted platform
+companion talks to the client's own database directly; Pacer's hosted platform
 becomes more of an orchestration/control-plane layer talking to the companion app,
 rather than the thing holding the client's data itself.
 
@@ -584,13 +584,13 @@ the full version):
 
 **Built**: operator-level provider switching. `packages/shared/src/llm/` ships four
 generation providers (Claude, Gemini, OpenAI, DeepSeek) behind one dispatcher, selected
-via `RETRIEVAL_PROVIDER`/`DOCS_GENERATION_PROVIDER` env vars — whoever deploys Aether
+via `RETRIEVAL_PROVIDER`/`DOCS_GENERATION_PROVIDER` env vars — whoever deploys Pacer
 picks which provider(s) the whole instance bills to, as a cost/performance lever. This
 was built this pass in direct response to a cost concern with the original single-
 provider (Claude-only) design, not speculative scope.
 
 **Still not designed or scheduled**: per-tenant BYOM — an individual *client* of a
-deployed Aether instance supplying their **own** API key so their usage bills to their
+deployed Pacer instance supplying their **own** API key so their usage bills to their
 account instead of the platform's, same underlying motivation as BYOD above (cost/
 data-sovereignty) but for the LLM/embedding call path instead of the data store. That's
 a materially bigger feature (per-tenant credential storage, routing by tenant rather
@@ -602,12 +602,12 @@ wouldn't require touching any call site.
 
 ## Related docs
 
-- [Software Requirements](/orientation/what-aether-is/)
+- [Software Requirements](/orientation/what-pacer-is/)
 - [GitHub Integration](/architecture/github-integration/)
 - [Vector DB & LLM Integration](/architecture/vector-search-and-llm/) — embedding provider, generation model choice, the RAG bot flow, docs generation, NFR-3.2's failure contract
 - [Repository Structure](/orientation/repository-map/)
 - [Final Project Report](/appendix/final-report/)
-- [`apps/api/STRUCTURE.md`](https://github.com/SumitJoshiGIT/Final-Year-Major-Project/blob/main/apps/api/STRUCTURE.md) — module-by-module detail for the control plane this design extends
+- [`apps/api/STRUCTURE.md`](https://github.com/SumitJoshiGIT/pacer/blob/main/apps/api/STRUCTURE.md) — module-by-module detail for the control plane this design extends
 
 ---
 

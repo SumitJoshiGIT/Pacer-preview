@@ -1,30 +1,30 @@
 ---
 title: 'Chapter 17: Interview Prep'
-description: A full system-design-interview rehearsal on Aether itself — the pitch, requirements framework, back-of-envelope estimation, architecture walkthrough, deep dives, trade-off defenses, real bug war stories, an idealized at-scale redesign, and a Q&A bank.
+description: A full system-design-interview rehearsal on Pacer itself — the pitch, requirements framework, back-of-envelope estimation, architecture walkthrough, deep dives, trade-off defenses, real bug war stories, an idealized at-scale redesign, and a Q&A bank.
 slug: interview-prep/interview-prep
 ---
 
 :::note[Chapter 17 · Part V — Interview Prep]
-**What you'll learn:** how to talk about Aether in a system-design or behavioral interview — the pitch, a live-elicited requirements pass, a fully worked back-of-envelope estimate, a whiteboard-narration script for the architecture, three deep dives, a trade-off defense bank, real bug war stories in STAR format, the idealized ground-up redesign for the "now scale this 1000x" follow-up, and a rapid-fire Q&A bank. **Builds on:** every chapter in Part II — this one doesn't introduce new architecture, it teaches you to *narrate* what Chapters 4–10 and 16 already built. Deliberately long, like [Chapter 4](/architecture/system-design/) — it's written to be rehearsed, not skimmed once.
+**What you'll learn:** how to talk about Pacer in a system-design or behavioral interview — the pitch, a live-elicited requirements pass, a fully worked back-of-envelope estimate, a whiteboard-narration script for the architecture, three deep dives, a trade-off defense bank, real bug war stories in STAR format, the idealized ground-up redesign for the "now scale this 1000x" follow-up, and a rapid-fire Q&A bank. **Builds on:** every chapter in Part II — this one doesn't introduce new architecture, it teaches you to *narrate* what Chapters 4–10 and 16 already built. Deliberately long, like [Chapter 4](/architecture/system-design/) — it's written to be rehearsed, not skimmed once.
 :::
 
 Every claim in this chapter is checkable against real code, not invented for the interview — that's the whole point of using a system you actually built as your prep material instead of a textbook example. Where the numbers are estimates (Step 3), the assumptions are stated explicitly so you can defend them out loud, the way an interviewer expects. Where something in the original design was never built, this chapter says so directly (Step 10) — "I know exactly where the gap is and why" is a stronger answer than pretending the gap doesn't exist.
 
 ## Step 0 — How to use this chapter
 
-Standard system-design interviews follow a shape: **pitch → requirements → estimate → high-level design → deep dive → trade-offs → failure modes → scale further → (sometimes) redesign for extreme scale**. This chapter has one section per stage, applied to Aether specifically. Read it once end to end, then use Step 9's Q&A bank for spaced-repetition-style rehearsal — the goal isn't to memorize this document, it's to be able to reconstruct any section of it from the real architecture (which you can, because you can re-read Chapters 4–10 any time).
+Standard system-design interviews follow a shape: **pitch → requirements → estimate → high-level design → deep dive → trade-offs → failure modes → scale further → (sometimes) redesign for extreme scale**. This chapter has one section per stage, applied to Pacer specifically. Read it once end to end, then use Step 9's Q&A bank for spaced-repetition-style rehearsal — the goal isn't to memorize this document, it's to be able to reconstruct any section of it from the real architecture (which you can, because you can re-read Chapters 4–10 any time).
 
 ## Step 1 — The 30-second pitch
 
-> Aether is a codebase intelligence platform for engineering leads. It turns a GitHub repo's commit history, PRs, issues, and review comments into one queryable graph — who owns what, where technical debt is concentrated, what breaks if you touch a given module — plus a RAG chatbot that answers "why does X do Y" with citations back to the actual commit or discussion. The two hard problems are: keeping that graph current under real webhook traffic without ever losing an event, and answering questions fast and cheaply across five interchangeable LLM providers instead of being locked into one.
+> Pacer is a codebase intelligence platform for engineering leads. It turns a GitHub repo's commit history, PRs, issues, and review comments into one queryable graph — who owns what, where technical debt is concentrated, what breaks if you touch a given module — plus a RAG chatbot that answers "why does X do Y" with citations back to the actual commit or discussion. The two hard problems are: keeping that graph current under real webhook traffic without ever losing an event, and answering questions fast and cheaply across five interchangeable LLM providers instead of being locked into one.
 
 If asked to go longer (90 seconds): add that it's explicitly *not* a generic dev-productivity leaderboard — [Chapter 16](/architecture/collaboration-and-impact-analytics/)'s NFR-4.1 is a direct response to research showing 66% of developers distrust productivity metrics, so every score the product surfaces is componentized and traceable, never a single opaque number, and never ranked across people. That one framing choice ("explainable, not a leaderboard") is worth stating unprompted — it signals you understand the difference between a metric being *computable* and a metric being *trustworthy*.
 
 ## Step 2 — Requirements, elicited live
 
-If the interviewer opens with "design a codebase intelligence platform for engineering leaders" cold, this is the clarifying-question pass that would arrive at Aether's actual requirements ([Chapter 1](/orientation/what-aether-is/)):
+If the interviewer opens with "design a codebase intelligence platform for engineering leaders" cold, this is the clarifying-question pass that would arrive at Pacer's actual requirements ([Chapter 1](/orientation/what-pacer-is/)):
 
-| Ambiguity | Clarifying question | What Aether actually decided |
+| Ambiguity | Clarifying question | What Pacer actually decided |
 | --- | --- | --- |
 | Scope of "intelligence" | Static analysis only, or does it need to answer free-text questions? | Both — a structural graph (FR-2/FR-3) *and* a RAG chatbot (FR-4) |
 | Real-time vs. batch | Does the graph need to be live, or is nightly-batch acceptable? | Near-real-time via webhooks (FR-1.1, NFR-1.3: ~500 webhooks/min) — a lead asking "who touched this file last week" can't wait for a nightly job |
@@ -36,7 +36,7 @@ Splitting FR from NFR out loud, briefly: functional requirements are ingestion (
 
 ## Step 3 — Back-of-envelope estimation
 
-This is the section interviewers actually grade closely. The method matters more than the final number: **state an assumption, do the arithmetic out loud, sanity-check the result, and name the caveat.** Below is that method run against Aether's real numbers.
+This is the section interviewers actually grade closely. The method matters more than the final number: **state an assumption, do the arithmetic out loud, sanity-check the result, and name the caveat.** Below is that method run against Pacer's real numbers.
 
 ### 3.1 — Webhook throughput
 
@@ -334,7 +334,7 @@ Worth naming explicitly, because not everything gets more complex at 1000x: the 
 
 ## Related docs
 
-- [Chapter 1: What Aether Is](/orientation/what-aether-is/) — the FR/NFR table this whole chapter is grounded in
+- [Chapter 1: What Pacer Is](/orientation/what-pacer-is/) — the FR/NFR table this whole chapter is grounded in
 - [Chapter 4: System Design](/architecture/system-design/) — the container view and data model Step 4 narrates, and §17's BYOD idea Step 12.5 builds on
 - [Chapter 7: Roles & Permissions](/architecture/roles-and-permissions/) — the RBAC design behind Step 5.2 and 12.8
 - [Chapter 9: Vector DB & LLM Integration](/architecture/vector-search-and-llm/) — the provider comparison table Step 3.3's math is built on

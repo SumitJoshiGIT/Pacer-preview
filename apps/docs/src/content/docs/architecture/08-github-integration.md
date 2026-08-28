@@ -212,7 +212,7 @@ Gate before: enabling `live_webhook`, starting index jobs, admin reindex.
 
 Handle at minimum: `order.paid`, `payment.captured`, `payment.failed`, `subscription.charged`, `subscription.cancelled`.
 
-Implemented endpoints (`apps/api/src/payment/`, `POST /payments/razorpay/*` in [`openapi.yaml`](https://github.com/SumitJoshiGIT/Final-Year-Major-Project/blob/main/apps/api/openapi.yaml)):
+Implemented endpoints (`apps/api/src/payment/`, `POST /payments/razorpay/*` in [`openapi.yaml`](https://github.com/SumitJoshiGIT/pacer/blob/main/apps/api/openapi.yaml)):
 
 - `POST /payments/razorpay/orders` — create an order for checkout
 - `POST /payments/razorpay/verify` — verify the payment signature server-side
@@ -232,9 +232,9 @@ See [System Design §11](/architecture/system-design/#step-11--payments--billing
 
 ## Related docs
 
-- [Software Requirements](/orientation/what-aether-is/)
-- [Testing Strategy](/working-on-aether/testing-strategy/)
-- [Developer Workflow](/working-on-aether/developer-workflow/)
+- [Software Requirements](/orientation/what-pacer-is/)
+- [Testing Strategy](/working-on-pacer/testing-strategy/)
+- [Developer Workflow](/working-on-pacer/developer-workflow/)
 
 ---
 
