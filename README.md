@@ -6,8 +6,8 @@ Codebase & developer intelligence platform — ownership visibility, technical d
 
 ## Links
 
-- **Live app:** [apps.pacer.sumitjoshi99k.tech](https://apps.pacer.sumitjoshi99k.tech)
-- **Docs preview:** [sumitjoshigit.github.io/pacer](https://sumitjoshigit.github.io/pacer/)
+- **Live app:** [final-year-major-project-web.vercel.app](https://final-year-major-project-web.vercel.app/)
+- **Docs preview:** [sumitjoshigit.github.io/pacer](https://sumitjoshigit.github.io/pacer)
 
 ## What's here
 
